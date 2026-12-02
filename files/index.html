@@ -1,60 +1,106 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="amoled">
+<html lang="en" data-theme="ui-3">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>leettype - type real LeetCode solutions</title>
+  <title>Typero — Real LeetCode Typing Practice</title>
   <script>
     (function () {
       try {
-        var t = localStorage.getItem("leettype-theme");
-        document.documentElement.dataset.theme = t === "liquid-glass" ? "liquid-glass" : "amoled";
+        var t = localStorage.getItem("typero_theme");
+        document.documentElement.setAttribute(
+          "data-theme",
+          t === "ui-1" || t === "ui-2" || t === "ui-3" ? t : "ui-3"
+        );
       } catch (e) {
-        document.documentElement.dataset.theme = "amoled";
+        document.documentElement.setAttribute("data-theme", "ui-3");
       }
     })();
   </script>
-  <!-- JetBrains Mono from Google Fonts (falls back to system monospace offline) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;600;700;800&family=Orbitron:wght@500;700;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="mesh-bg" aria-hidden="true"></div>
+  <!-- Theme-scoped ambient background layers (display: none unless matching data-theme is active) -->
+  <div class="theme-bg-ui1" aria-hidden="true">
+    <svg class="blueprint-grain-svg" width="0" height="0" focusable="false">
+      <filter id="blueprint-paper-grain">
+        <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" stitchTiles="stitch"/>
+        <feColorMatrix type="saturate" values="0"/>
+        <feComponentTransfer><feFuncA type="linear" slope="0.03"/></feComponentTransfer>
+      </filter>
+    </svg>
+    <div class="blueprint-grid"></div>
+    <div class="blueprint-grain"></div>
+  </div>
 
-  <!-- Top bar: brand, segmented language/difficulty, theme switcher, restart -->
-  <header class="topbar">
+  <div class="theme-bg-ui2" aria-hidden="true">
+    <div class="gradient-blur"></div>
+    <div class="noir-top-glow"></div>
+    <div class="noir-grid"></div>
+    <div class="noir-stars stars-1"></div>
+    <div class="noir-stars stars-2"></div>
+  </div>
+
+  <div class="theme-bg-ui3" aria-hidden="true">
+    <div class="abyss-scanlines"></div>
+    <div class="abyss-vignette"></div>
+    <div class="terminal-light-glow"></div>
+    <div id="mouseLight" class="mouse-light"></div>
+  </div>
+
+  <!-- Top bar: brand, segmented language/difficulty, restart, top-right Themes switcher -->
+  <header class="topbar typero-navbar liquid-glass-nav">
     <div class="brand">
       <span class="brand-dot" aria-hidden="true"></span>
-      <span>leettype</span>
+      <span>typero</span>
     </div>
 
     <div class="controls">
-      <div id="lang-group" class="segmented" role="group" aria-label="Language">
+      <div id="lang-group" class="segmented" data-active="Python" role="group" aria-label="Language">
+        <span class="seg-indicator" aria-hidden="true"></span>
         <button type="button" class="seg-btn active" data-lang="Python" aria-pressed="true">Python</button>
         <button type="button" class="seg-btn" data-lang="JavaScript" aria-pressed="false">JavaScript</button>
         <button type="button" class="seg-btn" data-lang="C++" aria-pressed="false">C++</button>
         <button type="button" class="seg-btn" data-lang="Java" aria-pressed="false">Java</button>
       </div>
 
-      <div id="diff-group" class="segmented" role="group" aria-label="Difficulty">
+      <div id="diff-group" class="segmented" data-active="Easy" role="group" aria-label="Difficulty">
+        <span class="seg-indicator" aria-hidden="true"></span>
         <button type="button" class="seg-btn active" data-diff="Easy" aria-pressed="true">Easy</button>
         <button type="button" class="seg-btn" data-diff="Medium" aria-pressed="false">Medium</button>
+        <button type="button" class="seg-btn" data-diff="Hard" aria-pressed="false">Hard</button>
       </div>
 
       <div class="control-actions">
-        <button id="theme-toggle" class="theme-btn" type="button" aria-label="Toggle theme" aria-pressed="false">
-          <svg id="theme-icon" class="theme-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
-          </svg>
-          <span id="theme-label">AMOLED</span>
-        </button>
-
-        <button id="restart" class="action-btn" type="button" aria-label="Restart problem (Escape)">
+        <button id="restart" class="danger-btn typero-btn-secondary open-pill-btn" type="button" aria-label="Restart problem (Escape)">
           <span>Restart</span>
           <kbd>Esc</kbd>
         </button>
+
+        <div class="theme-switcher-wrap" style="position: relative; z-index: 60;">
+          <button id="themesToggleBtn" type="button" class="typero-theme-btn" aria-haspopup="true" aria-expanded="false">
+            <span class="theme-dot-indicator" aria-hidden="true"></span>
+            <span>Themes</span>
+          </button>
+
+          <div id="themesPopover" class="themes-popover hidden" role="menu" aria-label="Select UI theme">
+            <button type="button" class="theme-option" data-set-theme="ui-1" role="menuitemradio" aria-checked="false">
+              <span class="swatch" style="background: linear-gradient(135deg, #fafaf8 50%, #2e6fff 50%);"></span>
+              <span><strong>UI 1</strong> · Blueprint Sketch</span>
+            </button>
+            <button type="button" class="theme-option" data-set-theme="ui-2" role="menuitemradio" aria-checked="false">
+              <span class="swatch" style="background: linear-gradient(135deg, #000000 50%, #ef233c 50%);"></span>
+              <span><strong>UI 2</strong> · Red Noir</span>
+            </button>
+            <button type="button" class="theme-option" data-set-theme="ui-3" role="menuitemradio" aria-checked="true">
+              <span class="swatch" style="background: linear-gradient(135deg, #0a0a0f 50%, #00ff88 50%);"></span>
+              <span><strong>UI 3</strong> · Abyss Terminal</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   </header>
@@ -62,16 +108,16 @@
   <main>
     <!-- Typing view: mode bar + telemetry cards + IDE-style code stage -->
     <div id="typing">
-      <div class="mode-bar" role="region" aria-label="Test mode configuration">
+      <div class="mode-bar typero-card" role="region" aria-label="Test mode configuration">
         <div id="mode-group" class="mode-pills" role="group" aria-label="Test mode">
-          <button type="button" class="mode-btn active" data-mode="time" aria-pressed="true">
+          <button type="button" class="mode-btn btn-ghost active" data-mode="time" aria-pressed="true">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="9"/>
               <polyline points="12 7 12 12 15.5 14"/>
             </svg>
             <span>time</span>
           </button>
-          <button type="button" class="mode-btn" data-mode="lines" aria-pressed="false">
+          <button type="button" class="mode-btn btn-ghost" data-mode="lines" aria-pressed="false">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="4" y1="6" x2="20" y2="6"/>
               <line x1="4" y1="12" x2="15" y2="12"/>
@@ -79,7 +125,7 @@
             </svg>
             <span>lines</span>
           </button>
-          <button type="button" class="mode-btn" data-mode="snippet" aria-pressed="false">
+          <button type="button" class="mode-btn btn-ghost" data-mode="snippet" aria-pressed="false">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2"/>
               <path d="M16 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2"/>
@@ -94,16 +140,20 @@
       </div>
 
       <div id="live-stats" class="stats">
-        <div class="stat stat-accent"><span class="stat-label">wpm</span><b id="wpm">0</b></div>
-        <div class="stat"><span class="stat-label">accuracy</span><b id="acc">100%</b></div>
-        <div id="lines-stat" class="stat" hidden><span class="stat-label">lines</span><b id="lines-prog">0 / 15</b></div>
-        <div class="stat"><span id="time-label" class="stat-label">time</span><b id="time">30.0s</b></div>
+        <div class="stat typero-card stat-accent"><span class="stat-label">wpm</span><b id="wpm">0</b></div>
+        <div class="stat typero-card"><span class="stat-label">accuracy</span><b id="acc">100%</b></div>
+        <div id="lines-stat" class="stat typero-card" hidden><span class="stat-label">lines</span><b id="lines-prog">0 / 15</b></div>
+        <div class="stat typero-card"><span id="time-label" class="stat-label">time</span><b id="time">30.0s</b></div>
       </div>
 
-      <section class="editor-shell" aria-label="Code typing editor">
-        <div class="editor-header">
+      <section class="editor-shell typero-card card" aria-label="Code typing editor">
+        <div class="editor-header card-term-bar">
           <div class="editor-tab">
-            <span class="tab-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="term-dots" aria-hidden="true">
+              <i class="term-dot dot-red"></i>
+              <i class="term-dot dot-yellow"></i>
+              <i class="term-dot dot-green"></i>
+            </span>
             <span id="title" class="title"></span>
             <span id="lang-badge" class="badge badge-lang"></span>
           </div>
@@ -121,23 +171,23 @@
     </div>
 
     <!-- Results view: shown when a snippet is finished -->
-    <section id="results" hidden aria-label="Run results">
+    <section id="results" class="typero-card card" hidden aria-label="Run results">
       <div class="results-head">
         <div>
           <p class="results-eyebrow">Session Complete</p>
           <h1 id="results-title" class="results-title"></h1>
         </div>
         <div class="results-badges">
-          <span id="results-config" class="badge badge-diff"></span>
-          <span id="results-meta" class="badge badge-lang"></span>
+          <span id="results-config" class="badge badge-lang"></span>
+          <span id="results-meta" class="badge badge-diff"></span>
         </div>
       </div>
 
       <div class="stats results-stats">
-        <div class="stat stat-accent"><span class="stat-label">net wpm</span><b id="r-wpm">0</b></div>
-        <div class="stat"><span class="stat-label">raw wpm</span><b id="r-raw">0</b></div>
-        <div class="stat"><span class="stat-label">accuracy</span><b id="r-acc">0%</b></div>
-        <div class="stat"><span class="stat-label">time</span><b id="r-time">0.0s</b></div>
+        <div class="stat typero-card stat-accent"><span class="stat-label">net wpm</span><b id="r-wpm">0</b></div>
+        <div class="stat typero-card"><span class="stat-label">raw wpm</span><b id="r-raw">0</b></div>
+        <div class="stat typero-card"><span class="stat-label">accuracy</span><b id="r-acc">0%</b></div>
+        <div class="stat typero-card"><span class="stat-label">time</span><b id="r-time">0.0s</b></div>
       </div>
 
       <div class="misses-section">
@@ -146,11 +196,13 @@
       </div>
 
       <div class="results-actions">
-        <button id="next" class="primary-btn" type="button">
+        <button id="next" class="primary-btn typero-btn-primary pixel-preview-btn" type="button">
+          <span class="px-fog-layer" aria-hidden="true"></span>
+          <span class="px-glow-layer" aria-hidden="true"></span>
           <span>Next problem</span>
           <kbd>Enter</kbd>
         </button>
-        <button id="retry" class="action-btn" type="button">
+        <button id="retry" class="action-btn typero-btn-secondary open-pill-btn" type="button">
           <span>Retry same problem</span>
           <kbd>Esc</kbd>
         </button>
@@ -160,7 +212,7 @@
 
   <!-- Custom value modal for time / lines mode -->
   <div id="custom-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal-card">
+    <div class="modal-card typero-card card">
       <div class="modal-head">
         <h2 id="modal-title" class="modal-title">Custom Test Duration</h2>
         <p id="modal-help" class="modal-help">Enter seconds (5–3600) or shorthand like 1m30s</p>
@@ -169,11 +221,13 @@
         <input id="custom-input" class="modal-input" type="text" autocomplete="off" spellcheck="false" aria-describedby="modal-help modal-error">
         <p id="modal-error" class="modal-error" role="alert" hidden></p>
         <div class="modal-actions">
-          <button id="modal-cancel" class="action-btn" type="button">
+          <button id="modal-cancel" class="action-btn typero-btn-secondary open-pill-btn" type="button">
             <span>Cancel</span>
             <kbd>Esc</kbd>
           </button>
-          <button id="modal-apply" class="primary-btn" type="submit">
+          <button id="modal-apply" class="primary-btn typero-btn-primary pixel-preview-btn" type="submit">
+            <span class="px-fog-layer" aria-hidden="true"></span>
+            <span class="px-glow-layer" aria-hidden="true"></span>
             <span>Apply</span>
             <kbd>Enter</kbd>
           </button>
