@@ -18,3 +18,37 @@
 - **Glassmorphism restricted to Noir header** (Section 3.2): **already covered** via `[data-theme="noir"] .bar` backdrop blur only; no glassmorphism on cards, Abyss, or Paper.
 
 ---
+
+## 2. Phase 2 Audit & Contract Map (`4.1`)
+
+### Key Grep Findings
+- **Theme key & values**: `files/index.html:10` and `files/script.js:91-92` use `localStorage.getItem("typero_theme")` with `"ui-1"` (Paper), `"ui-2"` (Noir), `"ui-3"` (Abyss). Migrated once in `<head>` to `typero.theme` (`paper`, `noir`, `abyss`).
+- **Character & Line structure**: `files/script.js:898` and `:1058` previously appended flat `<span class="ch token-* char-untyped">` spans directly into `#text` (`textEl`) with `"\n"` characters; characters were NOT grouped into `.code-line` elements and `.cur` was not placed on `spans[st.pos]`.
+- **Typing engine & scoring (kept untouched)**: `typeChar` (`1074`), `backspace` (`1106`), `skipIndent` (`1065`), `getStats` (`1005`), `updateStats` (`1023`), `tokenizeCode` (`394`), `loadPool` (`209`), and `./data/*.json` pipeline remain untouched.
+
+| # | Role | Found Selector / Binding | Action Taken / Target Contract |
+|---|---|---|---|
+| 1 | Language buttons | `#lang-group`, `.seg-btn[data-lang]`, `bindSegmented(langGroup, "lang", ...)` | Wrap in `<div id="lang-group" class="setup__group" role="group" aria-label="Language">`; class `seg seg-btn active`; keep `data-lang` |
+| 2 | Difficulty buttons | `#diff-group`, `.seg-btn[data-diff]`, `bindSegmented(diffGroup, "diff", ...)` | Wrap in `<div id="diff-group" class="setup__group" role="group" aria-label="Difficulty">`; class `seg seg-btn active`; keep `data-diff` |
+| 3 | Mode buttons | `#mode-group`, `.mode-btn[data-mode]` | Wrap in `<div id="mode-group" class="setup__group" role="group" aria-label="Mode">`; class `seg mode-btn active`; keep `data-mode` |
+| 4 | Length buttons | `#mode-sub`, `renderModeSub()` creating `.sub-btn`, `#custom-modal` + `#custom-form` + `#custom-input` | Wrap `#mode-sub` as `<div id="mode-sub" class="setup__group" role="group" aria-label="Length">`; buttons get `seg sub-btn`; keep `#custom-modal` |
+| 5 | Active state | `syncGroupActive()` toggles `.active` + `aria-pressed`; `renderModeSub()` sets `.active` + `aria-pressed` | Use Hook D helper (`markPressed` / `syncGroupActive`) setting both `.active` and `aria-pressed="true\|false"` |
+| 6 | Restart button | `#restart` (`script.js:1268`) | Add `class="btn-restart chrome"` + `data-action="restart"`, move inside `.readout`, keep `id="restart"` |
+| 7 | Stats | `#live-stats`, `#wpm`, `#acc`, `#time`, `#lines-stat`, `#lines-prog` | Keep all IDs; `.readout#live-stats` with `.stat--primary` on WPM, `.stat` blocks for accuracy/lines/time + `.progress` |
+| 8 | Code container | `#code` (`codeEl`) wrapping `#cursor` + `#text` (`textEl`) | `#codeScroll` (`div.editor__body`) scrolls and hosts `<div class="code" id="code">` + `<i class="caret" id="caret">` |
+| 9 | Code lines | Flat children of `#text` (not grouped by line) | Update render helper (`startRun` + `appendCodeChunk`, Hook E) to group characters into `<div class="code-line">` inside `#code` |
+| 10 | Characters | `<span class="ch ...">` in `spans[]` (`createCharSpan`) | Keep `<span class="ch ...">` (`SEL.ch: ".ch"`) |
+| 11 | Char states | `paint()` toggled `char-correct` / `char-incorrect` / `char-untyped` (no `.cur`) | Emit canonical `ok` / `bad` / `cur` alongside semantic `char-*` state classes; keep `spans[st.pos].classList.add("cur")` updated in O(1) |
+| 12 | Newline markers | `span.ch.nl` with `textContent = "\n"` | `span.ch.nl` with `textContent = "⏎"` inside trailing `<div class="code-line">` so `white-space: pre-wrap` never double-breaks |
+| 13 | Syntax colors | `tokenizeCode()` emits `.token-keyword`, `.token-function`, `.token-type`, `.token-string`, `.token-number`, `.token-comment`, `.token-operator`, `.token-variable`, `.token-bracket-1..3`, `.token-symbol` | Alias all `.token-*` selectors in `style.css` section 7 to `--tok-*` tokens (zero inline styles) |
+| 14 | Panel title | `#title` + `#lang-badge` (showing duplicate lang / `" · Xs sprint"`) | Hook C sets `#snippetTitle` (file name like `solution.py` or problem title) and updates `[data-status="lang"]`; delete `#lang-badge` & `"sprint"` |
+| 15 | Difficulty badge | `#diff-badge` | Replace with `<span class="badge" id="diffBadge" data-badge="diff" data-diff="easy">` + `[data-status="diff"]`, synced by Hook C |
+| 16 | Footer hint | `<p class="hint">` ("The timer starts on your first keystroke...") | Move into `.status` footer `<span class="hint">Timer starts on your first key. Esc restarts.</span>` |
+| 17 | Themes control | `#themesToggleBtn`, `#themesPopover`, `.theme-switcher-wrap`, `applyTheme()` | **Deleted** from HTML/CSS/JS; replaced by `<fieldset class="theme-switch">` + `ui.js` `setTheme()` |
+| 18 | Old theme storage | `THEME_KEY = "typero_theme"`, values `"ui-1"`, `"ui-2"`, `"ui-3"` | Migrated once in `<head>` (`ui-1 -> paper`, `ui-2 -> noir`, `ui-3 -> abyss`), stored under `typero.theme` |
+| 19 | Old decorations | `.theme-bg-ui1/2/3`, `#mouseLight`, `.term-dots`, `blueprintAnimTimer`, `replayAnimation`, `.px-fog-layer` | **Deleted** from HTML/CSS/JS; replaced by Section 10 theme signatures (`noir-sweep`, `abyss-scan`, `pencil-write`) |
+| 20 | Existing scroll logic | `targetScrollTop`, `codeEl.scrollTop`, `ensureCursorVisible()`, `codeEl.addEventListener("scroll", ...)` | **Deleted** from `script.js`; `ui.js` owns smooth `#codeScroll` positioning (~38% band) |
+| 21 | Existing caret | `#cursor`, `cursorEl`, `positionCursor()`, `getActiveGlyphRect()`, `markTypingActive()`, `idleTimer`, `moveCursor()` | **Deleted** from HTML/CSS/JS; replaced by `#caret` + `.cur` + `ui.js` `syncCaret()` |
+| 22 | End of test | `finish()` (`script.js:1131`) | Hook A calls `window.TyperoUI?.showResults(...)` (plus Hook B `TyperoUI.onNext = () => nextProblem()` & `HideResults` on reset) |
+
+---
