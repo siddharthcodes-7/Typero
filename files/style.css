@@ -1,0 +1,862 @@
+/* =====================================================================
+   1. DUAL-THEME DESIGN SYSTEM (data-theme on <html>)
+   Themes: "amoled" (default) | "liquid-glass"
+   ===================================================================== */
+:root,
+html[data-theme="amoled"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #0a0a0c;
+  --surface-subtle: #111116;
+  --surface-hover: #16161d;
+  --line: #1e1e24;
+  --line-strong: #2e2e38;
+  --surface-blur: none;
+  --surface-shadow: none;
+
+  --accent: #e2b714;
+  --accent-glow: rgba(226, 183, 20, 0.22);
+  --accent-soft: rgba(226, 183, 20, 0.14);
+  --accent-ink: #000000;
+
+  --dim: #4a4f59;
+  --text: #f4f4f6;
+  --muted: #8b909c;
+  --bad: #ff4d5e;
+  --bad-bg: rgba(255, 77, 94, 0.18);
+
+  --kbd-bg: #121218;
+  --kbd-border: #262630;
+  --scrollbar-thumb: #262630;
+  --scrollbar-thumb-hover: #3a3a48;
+  --ease-tactile: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html[data-theme="liquid-glass"] {
+  color-scheme: dark;
+  --bg: #05070d;
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-subtle: rgba(255, 255, 255, 0.08);
+  --surface-hover: rgba(255, 255, 255, 0.11);
+  --line: rgba(255, 255, 255, 0.16);
+  --line-strong: rgba(255, 255, 255, 0.28);
+  --surface-blur: blur(22px) saturate(180%);
+  --surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 12px 32px rgba(0, 0, 0, 0.45);
+
+  --accent: #38bdf8;
+  --accent-glow: rgba(56, 189, 248, 0.45);
+  --accent-soft: rgba(56, 189, 248, 0.16);
+  --accent-ink: #04131c;
+
+  --dim: rgba(255, 255, 255, 0.36);
+  --text: #ffffff;
+  --muted: rgba(255, 255, 255, 0.64);
+  --bad: #fb7185;
+  --bad-bg: rgba(251, 113, 133, 0.20);
+
+  --kbd-bg: rgba(255, 255, 255, 0.08);
+  --kbd-border: rgba(255, 255, 255, 0.18);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.22);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.36);
+}
+
+/* =====================================================================
+   2. BASE RESET, SCROLLBARS, FOCUS & AMBIENT MESH BACKDROP
+   ===================================================================== */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+[hidden] { display: none !important; }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); background-clip: content-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+}
+
+body {
+  position: relative;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  overflow-x: hidden;
+  transition: background-color 240ms var(--ease-tactile), color 200ms var(--ease-tactile);
+}
+
+/* Ambient dark gradient mesh (visible only in Liquid Glass mode) */
+.mesh-bg {
+  display: none;
+  position: fixed;
+  inset: -14%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(46% 42% at 18% 20%, rgba(30, 64, 175, 0.28) 0%, transparent 72%),
+    radial-gradient(40% 38% at 82% 18%, rgba(56, 189, 248, 0.16) 0%, transparent 70%),
+    radial-gradient(44% 40% at 72% 84%, rgba(249, 115, 22, 0.11) 0%, transparent 72%),
+    radial-gradient(50% 48% at 24% 82%, rgba(15, 23, 42, 0.65) 0%, transparent 74%),
+    #04070e;
+}
+
+html[data-theme="liquid-glass"] .mesh-bg {
+  display: block;
+  animation: meshDrift 24s ease-in-out infinite alternate;
+}
+
+@keyframes meshDrift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(2%, -1.5%, 0) scale(1.03); }
+  100% { transform: translate3d(-2%, 1.5%, 0) scale(1.01); }
+}
+
+/* Clean focus rings without harsh browser white outlines */
+:focus { outline: none; }
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* =====================================================================
+   3. TOP BAR, SEGMENTED PILLS & TACTILE BUTTONS
+   ===================================================================== */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 12px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  box-shadow: var(--surface-shadow);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+  transition: background-color 220ms var(--ease-tactile), border-color 220ms var(--ease-tactile);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--accent);
+  letter-spacing: -0.01em;
+  user-select: none;
+}
+
+.brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent-glow);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.control-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+}
+
+.seg-btn,
+.mode-btn,
+.sub-btn,
+.theme-btn,
+.action-btn,
+.primary-btn {
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 150ms var(--ease-tactile),
+    border-color 150ms var(--ease-tactile),
+    background-color 150ms var(--ease-tactile),
+    color 150ms var(--ease-tactile),
+    box-shadow 150ms var(--ease-tactile),
+    filter 150ms var(--ease-tactile);
+}
+
+.seg-btn:hover,
+.mode-btn:hover,
+.sub-btn:hover,
+.theme-btn:hover,
+.action-btn:hover,
+.primary-btn:hover {
+  transform: translateY(-1px);
+}
+
+.seg-btn:active,
+.mode-btn:active,
+.sub-btn:active,
+.theme-btn:active,
+.action-btn:active,
+.primary-btn:active {
+  transform: scale(0.97);
+}
+
+.seg-btn,
+.mode-btn,
+.sub-btn {
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.seg-btn:hover,
+.mode-btn:hover,
+.sub-btn:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.seg-btn.active,
+.mode-btn.active,
+.sub-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 12px var(--accent-glow);
+}
+
+.theme-btn,
+.action-btn {
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+.theme-btn:hover,
+.action-btn:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+
+.theme-icon {
+  flex-shrink: 0;
+  color: var(--accent);
+  transition: transform 220ms var(--ease-tactile);
+}
+
+.theme-btn:hover .theme-icon {
+  transform: rotate(-12deg);
+}
+
+kbd {
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--kbd-bg);
+  border: 1px solid var(--kbd-border);
+  color: var(--muted);
+}
+
+/* =====================================================================
+   4. MAIN LAYOUT & TELEMETRY CARDS
+   ===================================================================== */
+main {
+  flex: 1;
+  width: min(940px, 92vw);
+  margin: 0 auto;
+  padding: clamp(28px, 7vh, 72px) 0 48px;
+}
+
+.mode-bar,
+.stat,
+.editor-shell,
+#results,
+.modal-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--surface-shadow);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+  transition:
+    background-color 220ms var(--ease-tactile),
+    border-color 220ms var(--ease-tactile),
+    box-shadow 220ms var(--ease-tactile);
+}
+
+.mode-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 14px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+}
+
+.mode-pills,
+.mode-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mode-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+  flex-shrink: 0;
+}
+
+.mode-snippet-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.mode-snippet-info strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.stats.stats-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 18px;
+  border-radius: 12px;
+}
+
+.stat-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.stat b {
+  font-size: 1.85rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-accent b {
+  color: var(--accent);
+}
+
+/* =====================================================================
+   5. IDE-TAB CODE STAGE & IDLE-AWARE CARET
+   ===================================================================== */
+.editor-shell {
+  margin-top: 16px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 18px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--line);
+}
+
+.editor-tab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tab-dots {
+  display: inline-flex;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.tab-dots i {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.title {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badge {
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--kbd-bg);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.badge-diff {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+#code {
+  position: relative;       /* cursor stays strictly relative to #code */
+  padding: 24px 26px;
+  font-size: 1.08rem;
+  line-height: 1.82;
+  max-height: 22rem;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+}
+
+#text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+
+.ch { color: var(--dim); }
+.ch.ok { color: var(--text); }
+.ch.bad {
+  color: var(--bad);
+  background: var(--bad-bg);
+  border-radius: 3px;
+}
+
+.nl::before {
+  content: "\21B5";
+  font-size: 0.8em;
+  opacity: 0.55;
+  margin-left: 1px;
+}
+.ch.nl.bad::before { opacity: 1; }
+
+#cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 1.32em;
+  background: var(--accent);
+  border-radius: 2px;
+  box-shadow: 0 0 10px var(--accent-glow), 0 0 3px var(--accent);
+  pointer-events: none;
+  transition: transform 75ms var(--ease-tactile);
+  animation: blink 1.05s steps(1) infinite;
+}
+
+#cursor.typing {
+  animation: none;
+  opacity: 1;
+}
+
+@keyframes blink { 50% { opacity: 0; } }
+
+.hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  margin: 16px 2px 0;
+}
+
+/* =====================================================================
+   6. VIEW TRANSITIONS & UPGRADED RESULTS SCREEN
+   ===================================================================== */
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-in {
+  animation: fadeUp 240ms var(--ease-tactile) both;
+}
+
+#results {
+  border-radius: 16px;
+  padding: 28px;
+}
+
+.results-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.results-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.results-eyebrow {
+  margin: 0 0 4px;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+}
+
+.results-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.results-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+#results .stat {
+  background: var(--surface-subtle);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.misses-section h2 {
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin: 24px 0 12px;
+}
+
+#misses {
+  list-style: none;
+  margin: 0 0 28px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+#misses li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+}
+
+#misses kbd {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--bad);
+  padding: 3px 8px;
+  background: var(--bad-bg);
+  border-color: var(--bad);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+
+#misses .count {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#misses .none {
+  color: var(--muted);
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 0.86rem;
+}
+
+.results-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.primary-btn {
+  padding: 10px 18px;
+  border-radius: 9px;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.primary-btn kbd {
+  background: rgba(0, 0, 0, 0.16);
+  border-color: rgba(0, 0, 0, 0.24);
+  color: var(--accent-ink);
+}
+
+.primary-btn:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 6px 18px var(--accent-glow);
+}
+
+#retry {
+  padding: 10px 16px;
+}
+
+/* =====================================================================
+   7. CUSTOM VALUE MODAL
+   ===================================================================== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.72);
+  animation: fadeIn 160ms var(--ease-tactile) both;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.modal-card {
+  width: min(420px, 100%);
+  padding: 24px;
+  border-radius: 16px;
+  animation: fadeUp 200ms var(--ease-tactile) both;
+}
+
+html[data-theme="amoled"] .modal-card {
+  border-color: var(--line-strong);
+}
+
+.modal-title {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.modal-help {
+  margin: 0 0 16px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.modal-input {
+  width: 100%;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--text);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  transition: border-color 150ms var(--ease-tactile), box-shadow 150ms var(--ease-tactile);
+}
+
+.modal-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.modal-error {
+  margin: 10px 0 0;
+  font-size: 0.78rem;
+  color: var(--bad);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+/* =====================================================================
+   8. RESPONSIVE MOBILE & REDUCED MOTION
+   ===================================================================== */
+@media (max-width: 640px) {
+  .topbar {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .controls {
+    width: 100%;
+    gap: 8px;
+  }
+  .segmented {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .seg-btn,
+  .mode-btn,
+  .sub-btn {
+    padding: 6px 8px;
+    font-size: 0.75rem;
+  }
+  .control-actions {
+    margin-left: auto;
+  }
+  .mode-bar {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .mode-divider {
+    display: none;
+  }
+  .stats {
+    gap: 8px;
+  }
+  .stats.stats-4,
+  .results-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stat {
+    padding: 10px 12px;
+  }
+  .stat b {
+    font-size: 1.45rem;
+  }
+  .editor-header {
+    padding: 10px 14px;
+  }
+  #code {
+    padding: 16px;
+    font-size: 0.92rem;
+    line-height: 1.72;
+    max-height: 19.5rem;
+  }
+  #results {
+    padding: 18px;
+  }
+  .modal-card {
+    padding: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="liquid-glass"] .mesh-bg { animation: none; }
+  #cursor { transition: none; animation: none; }
+  #code { scroll-behavior: auto; }
+  .animate-in,
+  .modal-backdrop,
+  .modal-card { animation: none; }
+  body,
+  .mode-bar,
+  .stat,
+  .editor-shell,
+  #results,
+  .modal-card,
+  .modal-input,
+  .topbar,
+  .seg-btn,
+  .mode-btn,
+  .sub-btn,
+  .theme-btn,
+  .action-btn,
+  .primary-btn,
+  .theme-icon {
+    transition: none;
+  }
+  .seg-btn:hover,
+  .mode-btn:hover,
+  .sub-btn:hover,
+  .theme-btn:hover,
+  .action-btn:hover,
+  .primary-btn:hover,
+  .seg-btn:active,
+  .mode-btn:active,
+  .sub-btn:active,
+  .theme-btn:active,
+  .action-btn:active,
+  .primary-btn:active,
+  .theme-btn:hover .theme-icon {
+    transform: none;
+  }
+}
