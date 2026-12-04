@@ -100,7 +100,25 @@
     </footer>
   </div>
 
+  <!-- Custom value modal for time / lines mode -->
+  <div id="custom-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-title" class="modal-title">Custom Test Duration</h2>
+        <p id="modal-help" class="modal-help">Enter seconds (5–3600) or shorthand like 1m30s</p>
+      </div>
+      <form id="custom-form" novalidate>
+        <input id="custom-input" class="modal-input" type="text" autocomplete="off" spellcheck="false" aria-describedby="modal-help modal-error" />
+        <p id="modal-error" class="modal-error" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button id="modal-cancel" class="btn" type="button">Cancel <kbd>Esc</kbd></button>
+          <button id="modal-apply" class="btn btn--primary" type="submit">Apply <kbd>Enter</kbd></button>
+        </div>
+      </form>
+    </div>
   </div>
+
   <script src="script.js" defer></script>
+  <script src="ui.js" defer></script>
 </body>
 </html>
