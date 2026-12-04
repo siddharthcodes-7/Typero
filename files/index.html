@@ -73,6 +73,34 @@
       <div class="progress" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
     </section>
 
+    <!-- 4. editor -->
+    <main class="stage">
+      <section class="editor editor-shell" aria-label="Typing area">
+        <div class="editor__in">
+          <div class="editor__head">
+            <span class="tab" id="snippetTitle">solution.py</span>
+            <span class="badge" id="diffBadge" data-badge="diff" data-diff="easy">Easy</span>
+          </div>
+          <div class="editor__body" id="codeScroll">
+            <div class="code" id="code" aria-label="Code to type"></div>
+            <i class="caret" id="caret" aria-hidden="true"></i>
+          </div>
+          <div class="results" id="results" hidden></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 5. status bar -->
+    <footer class="status">
+      <span data-status="lang">Python</span>
+      <span data-status="diff">Easy</span>
+      <span class="status__spacer"></span>
+      <span class="hint">Timer starts on your first key. Esc restarts.</span>
+      <span data-status="pos">Ln 1, Col 1</span>
+    </footer>
   </div>
+
+  </div>
+  <script src="script.js" defer></script>
 </body>
 </html>
