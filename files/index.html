@@ -42,7 +42,37 @@
       </fieldset>
     </header>
 
-    <p class="hint">Header overhaul staged...</p>
+    <!-- 2. test setup -->
+    <section class="setup chrome" aria-label="Test setup">
+      <div id="lang-group" class="setup__group" data-active="Python" role="group" aria-label="Language">
+        <button type="button" class="seg seg-btn active" data-lang="Python" aria-pressed="true">Python</button>
+        <button type="button" class="seg seg-btn" data-lang="JavaScript" aria-pressed="false">JavaScript</button>
+        <button type="button" class="seg seg-btn" data-lang="C++" aria-pressed="false">C++</button>
+        <button type="button" class="seg seg-btn" data-lang="Java" aria-pressed="false">Java</button>
+      </div>
+      <div id="diff-group" class="setup__group" data-active="Easy" role="group" aria-label="Difficulty">
+        <button type="button" class="seg seg-btn active" data-diff="Easy" aria-pressed="true">Easy</button>
+        <button type="button" class="seg seg-btn" data-diff="Medium" aria-pressed="false">Medium</button>
+        <button type="button" class="seg seg-btn" data-diff="Hard" aria-pressed="false">Hard</button>
+      </div>
+      <div id="mode-group" class="setup__group" data-active="time" role="group" aria-label="Mode">
+        <button type="button" class="seg mode-btn active" data-mode="time" aria-pressed="true">Time</button>
+        <button type="button" class="seg mode-btn" data-mode="lines" aria-pressed="false">Lines</button>
+        <button type="button" class="seg mode-btn" data-mode="snippet" aria-pressed="false">Snippet</button>
+      </div>
+      <div id="mode-sub" class="setup__group" role="group" aria-label="Length"></div>
+    </section>
+
+    <!-- 3. live readout -->
+    <section id="live-stats" class="readout" aria-label="Live stats">
+      <div class="stat stat--primary"><span class="stat__num" id="wpm">0</span><span class="stat__label">wpm</span></div>
+      <div class="stat"><span class="stat__num" id="acc">100%</span><span class="stat__label">accuracy</span></div>
+      <div id="lines-stat" class="stat" hidden><span class="stat__num" id="lines-prog">0 / 15</span><span class="stat__label">lines</span></div>
+      <div class="stat"><span class="stat__num" id="time">30.0s</span><span class="stat__label">time</span></div>
+      <button type="button" class="btn-restart chrome" data-action="restart" id="restart" aria-label="Restart problem (Escape)">Restart <kbd>Esc</kbd></button>
+      <div class="progress" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+    </section>
+
   </div>
 </body>
 </html>
