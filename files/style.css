@@ -218,6 +218,7 @@ body::before {
   position: relative;
   z-index: 1;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   height: 100svh;
   max-width: 1240px;
@@ -225,6 +226,17 @@ body::before {
   padding-inline: clamp(16px, 3vw, 32px);
 }
 
+.bar,
+.setup,
+.readout,
+.stage,
+.editor,
+.editor__in,
+.editor__body,
+.code,
+.status {
+  min-width: 0;
+}
 
 .bar {
   display: flex;
