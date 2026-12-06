@@ -1123,3 +1123,94 @@ html[data-state="idle"] .caret.is-on {
   }
 }
 
+/* ---------- 11. RESPONSIVE ---------------------------------------------- */
+@media (max-width: 860px) {
+  body {
+    overflow: auto;
+  }
+  .app {
+    height: auto;
+    min-height: 100svh;
+    grid-template-rows: auto auto auto 70svh auto;
+  }
+  .setup {
+    gap: 6px;
+  }
+  .setup__group + .setup__group {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+  .setup__group {
+    flex: 1 0 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .seg,
+  .btn-restart,
+  .btn {
+    min-height: 44px;
+  }
+  .readout .btn-restart {
+    order: 8;
+    margin-left: 0;
+  }
+  [data-theme="paper"] .stage {
+    margin: 0;
+    padding: 0 0 14px;
+  }
+  [data-theme="paper"] .editor::after {
+    display: none;
+  }
+  .theme-switch label span:not(.swatch) {
+    display: none;
+  }
+  .theme-switch label {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    padding: 0 10px;
+  }
+  .editor__body {
+    padding-right: 14px;
+  }
+  .status .hint {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  :root {
+    --gutter: 2.4rem;
+  }
+  [data-theme="noir"] .bar {
+    padding-left: 16px;
+  }
+  .results__facts {
+    gap: 6px 20px;
+  }
+}
+
+@media (max-height: 640px) and (min-width: 861px) {
+  body {
+    overflow: auto;
+  }
+  .app {
+    height: auto;
+    min-height: 100svh;
+    grid-template-rows: auto auto auto 460px auto;
+  }
+}
+
+/* ---------- 12. REDUCED MOTION ------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .caret {
+    transition: none;
+  }
+}
