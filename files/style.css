@@ -898,3 +898,149 @@ html[data-state="idle"] .caret.is-on {
   }
 }
 
+/* ---- ABYSS: chamfered panel, [bracket] selection, block caret, one scan on snippet load ---- */
+[data-theme="abyss"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: linear-gradient(rgb(0 255 136 / 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(0 255 136 / 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+[data-theme="abyss"] .brand {
+  color: var(--accent);
+  text-shadow: 0 0 10px rgb(0 255 136 / 0.5);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+}
+[data-theme="abyss"] .theme-switch {
+  border-radius: 0;
+}
+[data-theme="abyss"] .theme-switch label {
+  border-radius: 0;
+}
+[data-theme="abyss"] .seg {
+  padding: 0 4px;
+  font-size: 13px;
+}
+@media (min-width: 861px) {
+  [data-theme="abyss"] .setup__group + .setup__group {
+    margin-left: 10px;
+    padding-left: 10px;
+  }
+}
+[data-theme="abyss"] .seg::before,
+[data-theme="abyss"] .seg::after {
+  color: var(--accent);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+[data-theme="abyss"] .seg::before {
+  content: "[";
+  margin-right: 4px;
+}
+[data-theme="abyss"] .seg::after {
+  content: "]";
+  margin-left: 4px;
+}
+[data-theme="abyss"] .seg[aria-pressed="true"],
+[data-theme="abyss"] .seg.active,
+[data-theme="abyss"] .seg.is-active {
+  background: transparent;
+  color: var(--accent);
+}
+[data-theme="abyss"] .seg[aria-pressed="true"]::before,
+[data-theme="abyss"] .seg[aria-pressed="true"]::after,
+[data-theme="abyss"] .seg.active::before,
+[data-theme="abyss"] .seg.active::after,
+[data-theme="abyss"] .seg.is-active::before,
+[data-theme="abyss"] .seg.is-active::after {
+  opacity: 1;
+}
+[data-theme="abyss"] .btn-restart,
+[data-theme="abyss"] .btn {
+  border-radius: 0;
+}
+[data-theme="abyss"] .btn-restart:hover,
+[data-theme="abyss"] .btn:hover {
+  box-shadow: 0 0 0 1px var(--accent), 0 0 14px rgb(0 255 136 / 0.25);
+}
+[data-theme="abyss"] .stat--primary .stat__num {
+  text-shadow: 0 0 18px rgb(0 255 136 / 0.45);
+}
+[data-theme="abyss"] .stat__num {
+  letter-spacing: 0.02em;
+}
+[data-theme="abyss"] .progress {
+  height: 6px;
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 9px);
+}
+[data-theme="abyss"] .progress > i {
+  background: repeating-linear-gradient(90deg, var(--accent) 0 6px, transparent 6px 9px);
+}
+[data-theme="abyss"] .editor,
+[data-theme="abyss"] .editor__in {
+  border-radius: 0;
+}
+[data-theme="abyss"] .editor {
+  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+}
+[data-theme="abyss"] .editor__in {
+  clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px);
+}
+[data-theme="abyss"] .editor__in::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, transparent 0 2px, rgb(0 0 0 / 0.16) 2px 4px);
+}
+[data-theme="abyss"] .badge {
+  border-radius: 0;
+}
+[data-theme="abyss"] .tab::before {
+  content: "$";
+  margin-right: 10px;
+  color: var(--accent);
+}
+[data-theme="abyss"] .editor__in::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -30%;
+  height: 120px;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgb(0 255 136 / 0.12) 50%, transparent);
+  opacity: 0;
+}
+[data-theme="abyss"] .editor.is-loading .editor__in::after {
+  animation: abyss-scan 0.9s var(--ease) 1;
+}
+@keyframes abyss-scan {
+  0% {
+    top: -30%;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    top: 105%;
+    opacity: 0;
+  }
+}
+[data-theme="abyss"] .ch.cur {
+  color: var(--on-caret);
+  font-weight: 700;
+}
+[data-theme="abyss"] kbd {
+  border-radius: 0;
+}
+
