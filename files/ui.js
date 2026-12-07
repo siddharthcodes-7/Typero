@@ -66,15 +66,79 @@
     } else apply();
   }
 
-  const api = { setTheme };
+  /* ---- 2. STATE: idle -> typing -> done ---------------------------------- */
+  let lastRestartAt = 0;
+  function setState(next) {
+    if (root.dataset.state === next) return;
+    root.dataset.state = next;
+    if (next !== "done") hideResults();
+    if (next === "typing") root.removeAttribute("data-peek");
+    if (next === "idle") requestAnimationFrame(syncCaret);
+  }
+  const markRestart = () => {
+    lastRestartAt = performance.now();
+  };
+
+  const isEditable = (t) => t && (t.closest?.('input:not([type="radio"]):not([type="checkbox"]), textarea, select, [contenteditable]') || false);
+  const isPrintable = (e) => e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
+
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (isEditable(e.target)) return;
+      const state = root.dataset.state;
+      if (e.key === "Escape") {
+        markRestart();
+        setState("idle");
+        return;
+      }
+      if (state === "done") {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          markRestart();
+          $(SEL.restart)?.click();
+          setState("idle");
+        } else if (e.key === "Tab" && typeof api.onNext === "function") {
+          e.preventDefault();
+          api.onNext();
+          setState("idle");
+        }
+        return;
+      }
+      if (state === "idle" && (isPrintable(e) || e.key === "Enter")) setState("typing");
+      if (state === "typing") root.removeAttribute("data-peek");
+    },
+    true
+  );
+
+  // moving the mouse while typing brings the chrome back
+  let px = 0,
+    py = 0;
+  document.addEventListener("pointermove", (e) => {
+    if (root.dataset.state !== "typing") return;
+    if (Math.abs(e.clientX - px) + Math.abs(e.clientY - py) > 24) root.dataset.peek = "";
+    px = e.clientX;
+    py = e.clientY;
+  });
+
+  // any setup change or restart click returns to idle
+  document.addEventListener("click", (e) => {
+    if (e.target.closest?.(SEL.restart)) markRestart();
+    if (e.target.closest?.(`${SEL.restart}, ${SEL.setup} button`)) setState("idle");
+  });
+
+  function setProgress() {}
+  function syncCaret() {}
+  function hideResults() {}
+  const api = { setTheme, setState, onNext: null };
   window.TyperoUI = api;
   function boot() {
     let saved = null;
     try { saved = localStorage.getItem(THEME_KEY); } catch (_) {}
     setTheme(saved || root.dataset.theme || "noir", { animate: false });
+    if (!root.dataset.state) root.dataset.state = "idle";
     $$('input[name="theme"]').forEach((r) => r.addEventListener("change", () => setTheme(r.value)));
   }
-  function syncCaret() {}
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })();
