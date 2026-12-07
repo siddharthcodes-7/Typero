@@ -127,10 +127,94 @@
     if (e.target.closest?.(`${SEL.restart}, ${SEL.setup} button`)) setState("idle");
   });
 
-  function setProgress() {}
-  function syncCaret() {}
+  /* ---- 2b. CLASS BRIDGE implementation --------------------------------- */
+  const anyOf = (el, list) => list.some((c) => el.classList.contains(c));
+  const sel = (list) => list.map((c) => "." + c).join(",");
+  // only touch the class list when it really changes, otherwise the observer would loop
+  const ensure = (el, cls, on) => {
+    if (el.classList.contains(cls) !== on) el.classList.toggle(cls, on);
+  };
+  function bridgeChar(el) {
+    // only manage elements whose engine uses alias names; canonical-class engines are left alone
+    if (!anyOf(el, BRIDGE.ch)) return;
+    ensure(el, "ch", true);
+    for (const k of ["ok", "bad", "cur", "nl"]) {
+      if (BRIDGE[k].length) ensure(el, k, anyOf(el, BRIDGE[k]));
+    }
+  }
+  function bridgeAll(host) {
+    $$(sel(BRIDGE.line), host).forEach((l) => ensure(l, "code-line", true));
+    $$(sel(BRIDGE.ch), host).forEach(bridgeChar);
+  }
+
+  /* ---- 3. CARET + STATUS + PROGRESS + AUTO-SCROLL ------------------------- */
+  const code = () => $(SEL.code);
+  const scroller = () => $(SEL.scroll);
+  const caret = () => $(SEL.caret);
+
+  function setProgress(p) {
+    const bar = $(SEL.progress);
+    if (!bar) return;
+    p = Math.max(0, Math.min(1, p));
+    bar.style.setProperty("--p", p.toFixed(4));
+    bar.setAttribute("aria-valuenow", String(Math.round(p * 100)));
+  }
+
+  let queued = false;
+  function syncCaret() {
+    queued = false;
+    const host = code();
+    const box = scroller();
+    const el = caret();
+    if (!host || !box || !el) return;
+
+    const all = $$(SEL.ch, host);
+    if (!all.length) {
+      el.classList.remove("is-on");
+      return;
+    }
+    let cur = $(SEL.cur, host);
+    let atEnd = false;
+    if (!cur) {
+      cur = all[all.length - 1];
+      atEnd = true;
+    }
+
+    const r = cur.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    const x = r.left - b.left + box.scrollLeft + (atEnd ? r.width : 0);
+    const y = r.top - b.top + box.scrollTop;
+    el.style.setProperty("--cx", x.toFixed(1) + "px");
+    el.style.setProperty("--cy", y.toFixed(1) + "px");
+    el.style.setProperty("--cw", r.width.toFixed(1) + "px");
+    el.style.setProperty("--ch", r.height.toFixed(1) + "px");
+    el.classList.add("is-on");
+
+    // keep the active line in a comfortable band (about 38% from the top)
+    const want = y - box.clientHeight * 0.38;
+    if (Math.abs(want - box.scrollTop) > r.height * 1.1) {
+      box.scrollTo({ top: Math.max(0, want), behavior: reduced.matches ? "auto" : "smooth" });
+    }
+
+    // status bar: Ln / Col
+    const line = cur.closest(SEL.line);
+    const lines = $$(SEL.line, host);
+    const ln = Math.max(1, lines.indexOf(line) + 1);
+    const col = line ? Math.max(1, $$(SEL.ch, line).indexOf(cur) + 1) : 1;
+    const pos = $(SEL.pos);
+    if (pos) pos.textContent = `Ln ${ln}, Col ${col}`;
+
+    // progress by characters, unless your engine drives it with setProgress()
+    if (!api.progressDriven) setProgress(atEnd ? 1 : all.indexOf(cur) / all.length);
+  }
+  const queueSync = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(syncCaret);
+  };
+
   function hideResults() {}
-  const api = { setTheme, setState, onNext: null };
+  const api = { setTheme, setState, setProgress, onNext: null, progressDriven: false };
   window.TyperoUI = api;
   function boot() {
     let saved = null;
@@ -138,6 +222,13 @@
     setTheme(saved || root.dataset.theme || "noir", { animate: false });
     if (!root.dataset.state) root.dataset.state = "idle";
     $$('input[name="theme"]').forEach((r) => r.addEventListener("change", () => setTheme(r.value)));
+    const host = code();
+    if (host) {
+      bridgeAll(host);
+      new MutationObserver(() => { bridgeAll(host); queueSync(); }).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+    }
+    addEventListener("resize", queueSync);
+    queueSync();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
