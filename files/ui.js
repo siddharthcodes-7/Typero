@@ -312,15 +312,67 @@
     }
   });
 
+  /* ---- 6. DIFFICULTY BADGE -> data-diff (colour comes from CSS) ----------- */
+  function syncBadge() {
+    const b = $(SEL.badge);
+    if (b) b.dataset.diff = (b.textContent || "").trim().toLowerCase();
+  }
+
+  /* ---- 7. BOOT -------------------------------------------------------------- */
   const api = { setTheme, setState, setProgress, showResults, hideResults, onNext: null, progressDriven: false };
   window.TyperoUI = api;
+
   function boot() {
     let saved = null;
-    try { saved = localStorage.getItem(THEME_KEY); } catch (_) {}
+    try {
+      saved = localStorage.getItem(THEME_KEY);
+    } catch (_) {}
     setTheme(saved || root.dataset.theme || "noir", { animate: false });
     if (!root.dataset.state) root.dataset.state = "idle";
-    $$('input[name="theme"]').forEach((r) => r.addEventListener("change", () => setTheme(r.value)));
+
+    let pointerSwitch = false;
+    $$('input[name="theme"]').forEach((r) => {
+      const wrap = r.closest("label");
+      wrap?.addEventListener("pointerdown", () => { pointerSwitch = true; });
+      r.addEventListener("change", () => {
+        setTheme(r.value);
+        if (pointerSwitch) {
+          pointerSwitch = false;
+          r.blur();
+        }
+      });
+    });
+
+    const scrollBox = scroller();
+    scrollBox?.addEventListener("pointerdown", () => {
+      if (document.activeElement instanceof HTMLElement && !isEditable(document.activeElement)) {
+        document.activeElement.blur();
+      }
+    });
+
+    const host = code();
+    if (host) {
+      bridgeAll(host);
+      new MutationObserver((muts) => {
+        let structural = false;
+        for (const m of muts) {
+          if (m.type === "childList") structural = true;
+          else if (m.target.nodeType === 1) bridgeChar(m.target); // a class changed on one character
+        }
+        if (structural) {
+          bridgeAll(host);
+          if (root.dataset.state === "idle") onSnippetLoaded(); // never replay the intro while typing
+        }
+        queueSync();
+      }).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+    }
+    if (host && $$(SEL.line, host).length) onSnippetLoaded();
+    const badge = $(SEL.badge);
+    if (badge) new MutationObserver(syncBadge).observe(badge, { childList: true, characterData: true, subtree: true });
+    syncBadge();
+
     addEventListener("resize", queueSync);
+    document.fonts?.ready.then(queueSync);
     queueSync();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
