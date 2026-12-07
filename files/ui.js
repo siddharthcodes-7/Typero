@@ -213,8 +213,106 @@
     requestAnimationFrame(syncCaret);
   };
 
-  function hideResults() {}
-  const api = { setTheme, setState, setProgress, onNext: null, progressDriven: false };
+  /* ---- 4. SNIPPET LOAD MOMENT (theme decides what it looks like) ---------- */
+  let loadTimer = 0;
+  function onSnippetLoaded() {
+    const ed = $(SEL.editor);
+    if (!ed) return;
+    $$(SEL.line, code()).forEach((l, i) => l.style.setProperty("--i", Math.min(i, 16)));
+    // Esc / Restart replays the same snippet: stay quiet then, animate on real changes only
+    if (performance.now() - lastRestartAt < 350) return;
+    ed.classList.remove("is-loading");
+    void ed.offsetWidth; // restart the animation
+    ed.classList.add("is-loading");
+    clearTimeout(loadTimer);
+    loadTimer = setTimeout(() => ed.classList.remove("is-loading"), 1300);
+  }
+
+  /* ---- 5. RESULTS ---------------------------------------------------------- */
+  const fmt = {
+    wpm: (n) => String(Math.round(n)),
+    acc: (n) => `${Math.round(n)}%`,
+    time: (n) => `${Number(n).toFixed(1)}s`,
+  };
+
+  function spark(samples) {
+    if (!samples || samples.length < 2) return "";
+    const W = 300,
+      H = 60,
+      max = Math.max(...samples, 1),
+      step = W / (samples.length - 1);
+    const pts = samples.map((v, i) => [i * step, H - 4 - (v / max) * (H - 10)]);
+    const d = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+    return `<svg class="results__spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Words per minute over time">
+      <path class="area" d="${d} L${W} ${H} L0 ${H} Z"/><path class="line" d="${d}"/></svg>`;
+  }
+
+  function countUp(el, to, format) {
+    if (reduced.matches) {
+      el.textContent = format(to);
+      return;
+    }
+    const t0 = performance.now(),
+      dur = 650;
+    const tick = (t) => {
+      const p = Math.min(1, (t - t0) / dur);
+      el.textContent = format(to * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** r = { wpm, acc, time, chars?, correct?, wrong?, samples? }  (samples = wpm per second) */
+  function showResults(r) {
+    const host = $(SEL.results);
+    if (!host) return;
+    const hasNext = typeof api.onNext === "function";
+    host.innerHTML = `
+      <div class="results__main">
+        <div class="stat stat--primary"><span class="stat__num" data-r="wpm">0</span><span class="stat__label">words per minute</span></div>
+        <div class="stat"><span class="stat__num" data-r="acc">0%</span><span class="stat__label">accuracy</span></div>
+        <div class="stat"><span class="stat__num" data-r="time">0.0s</span><span class="stat__label">time</span></div>
+      </div>
+      ${spark(r.samples)}
+      <dl class="results__facts">
+        ${r.chars != null ? `<div><dt>characters</dt><dd>${r.chars}</dd></div>` : ""}
+        ${r.correct != null ? `<div><dt>correct</dt><dd>${r.correct}</dd></div>` : ""}
+        ${r.wrong != null ? `<div><dt>mistakes</dt><dd>${r.wrong}</dd></div>` : ""}
+      </dl>
+      <div class="results__actions">
+        <button type="button" class="btn btn--primary" data-r-action="again">Try again <kbd>Enter</kbd></button>
+        ${hasNext ? `<button type="button" class="btn" data-r-action="next">Next snippet <kbd>Tab</kbd></button>` : ""}
+      </div>`;
+    host.hidden = false;
+    setState("done");
+    countUp($('[data-r="wpm"]', host), r.wpm, fmt.wpm);
+    countUp($('[data-r="acc"]', host), r.acc, fmt.acc);
+    countUp($('[data-r="time"]', host), r.time, fmt.time);
+    $('[data-r-action="again"]', host)?.focus({ preventScroll: true });
+  }
+
+  function hideResults() {
+    const host = $(SEL.results);
+    if (host && !host.hidden) {
+      host.hidden = true;
+      host.innerHTML = "";
+    }
+  }
+
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest?.("[data-r-action]");
+    if (!a) return;
+    if (a.dataset.rAction === "again") {
+      markRestart();
+      $(SEL.restart)?.click();
+      setState("idle");
+    } else if (a.dataset.rAction === "next" && typeof api.onNext === "function") {
+      api.onNext();
+      setState("idle");
+    }
+  });
+
+  const api = { setTheme, setState, setProgress, showResults, hideResults, onNext: null, progressDriven: false };
   window.TyperoUI = api;
   function boot() {
     let saved = null;
@@ -222,11 +320,6 @@
     setTheme(saved || root.dataset.theme || "noir", { animate: false });
     if (!root.dataset.state) root.dataset.state = "idle";
     $$('input[name="theme"]').forEach((r) => r.addEventListener("change", () => setTheme(r.value)));
-    const host = code();
-    if (host) {
-      bridgeAll(host);
-      new MutationObserver(() => { bridgeAll(host); queueSync(); }).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
-    }
     addEventListener("resize", queueSync);
     queueSync();
   }
