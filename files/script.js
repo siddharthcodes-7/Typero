@@ -102,10 +102,7 @@ const modeSub = $("mode-sub");
 const liveStats = $("live-stats");
 const linesStat = $("lines-stat");
 const linesProg = $("lines-prog");
-const editorShell = document.querySelector(".editor-shell");
 const codeEl = $("code");
-const textEl = $("text");
-const cursorEl = $("cursor");
 const customModal = $("custom-modal");
 const customForm = $("custom-form");
 const customInput = $("custom-input");
@@ -123,12 +120,26 @@ let lastTarget = null;  // cached target for retrying the exact same run
 let lastSnippetTitle = null;
 let st = null;          // state of the current run (created in reset)
 let spans = [];         // one <span> per character
+let curPos = -1;        // index of currently highlighted .cur character span
 let timer = null;       // interval that refreshes the live stats
 let expireTimer = null; // exact countdown expiration timer in time mode
-let idleTimer = null;   // restores caret blink after 500ms idle
-let targetScrollTop = 0;
 let isLoading = false;
 let loadSeq = 0;
+
+const EXT = { python: "py", javascript: "js", "c++": "cpp", cpp: "cpp", java: "java" };
+const LABEL = { python: "Python", javascript: "JavaScript", "c++": "C++", cpp: "C++", java: "Java" };
+function syncMeta(lang, difficulty, snippetName) {
+  const key = String(lang).toLowerCase();
+  const diff = String(difficulty).toLowerCase();
+  const title = document.getElementById("snippetTitle");
+  if (title) title.textContent = snippetName || `solution.${EXT[key] || "txt"}`;
+  const badge = document.getElementById("diffBadge");
+  if (badge) badge.textContent = diff.charAt(0).toUpperCase() + diff.slice(1);
+  const l = document.querySelector('[data-status="lang"]');
+  if (l) l.textContent = LABEL[key] || lang;
+  const d = document.querySelector('[data-status="diff"]');
+  if (d) d.textContent = diff.charAt(0).toUpperCase() + diff.slice(1);
+}
 
 function shuffleCopy(items) {
   const arr = items.slice();
@@ -581,9 +592,32 @@ function tokenizeCode(code, lang, bracketStack = []) {
 
 function createCharSpan(c, tokenCls = "") {
   const s = document.createElement("span");
-  s.className = "ch" + (c === "\n" ? " nl" : "") + (tokenCls ? " " + tokenCls : "") + " char-untyped";
-  s.textContent = c;
+  const isNl = c === "\n";
+  s.className = "ch" + (isNl ? " nl" : "") + (tokenCls ? " " + tokenCls : "") + " char-untyped";
+  s.textContent = isNl ? "\u23CE" : c;
   return s;
+}
+
+function appendLinesToCode(text, tokens, continueLastLine) {
+  const frag = document.createDocumentFragment();
+  let lineEl = continueLastLine ? codeEl.lastElementChild : null;
+  if (!lineEl) {
+    lineEl = document.createElement("div");
+    lineEl.className = "code-line";
+    frag.appendChild(lineEl);
+  }
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const s = createCharSpan(ch, tokens[i] || "");
+    spans.push(s);
+    lineEl.appendChild(s);
+    if (ch === "\n") {
+      lineEl = document.createElement("div");
+      lineEl.className = "code-line";
+      frag.appendChild(lineEl);
+    }
+  }
+  if (frag.hasChildNodes()) codeEl.appendChild(frag);
 }
 
 function parseCustomValue(raw, mode) {
@@ -625,35 +659,17 @@ function savePreferences() {
   } catch {}
 }
 
-function positionSegIndicator(groupEl) {
-  const indicator = groupEl.querySelector(".seg-indicator");
-  const activeBtn = groupEl.querySelector(".seg-btn.active");
-  if (!indicator || !activeBtn) return;
-  const gRect = groupEl.getBoundingClientRect();
-  const bRect = activeBtn.getBoundingClientRect();
-  const width = bRect.width;
-  if (!width) return;
-  const left = bRect.left - gRect.left + groupEl.scrollLeft - groupEl.clientLeft;
-  indicator.style.width = width + "px";
-  indicator.style.transform = "translate3d(" + left + "px, 0, 0)";
-  if (!groupEl.classList.contains("is-ready")) {
-    requestAnimationFrame(() => groupEl.classList.add("is-ready"));
-  }
-}
-
-function syncSegIndicators() {
-  positionSegIndicator(langGroup);
-  positionSegIndicator(diffGroup);
-}
-
-function syncGroupActive(groupEl, attr, value) {
+function markPressed(groupEl, attr, value) {
   groupEl.dataset.active = value;
   for (const el of groupEl.querySelectorAll("button")) {
     const active = el.dataset[attr] === value;
     el.classList.toggle("active", active);
     el.setAttribute("aria-pressed", String(active));
   }
-  positionSegIndicator(groupEl);
+}
+
+function syncGroupActive(groupEl, attr, value) {
+  markPressed(groupEl, attr, value);
 }
 
 function loadPreferences() {
@@ -681,21 +697,14 @@ function loadPreferences() {
   syncGroupActive(modeGroup, "mode", currentMode);
 }
 
-function renderModeSub(snippetTitle = "Loading...") {
+function renderModeSub() {
   if (currentMode === "snippet") {
-    const info = document.createElement("div");
-    info.className = "mode-snippet-info";
-    const strong = document.createElement("strong");
-    strong.textContent = snippetTitle;
-    const badge = document.createElement("span");
-    badge.className = "badge badge-diff";
-    badge.dataset.diff = currentDiff;
-    badge.textContent = currentDiff;
-    info.append(strong, badge);
-    modeSub.replaceChildren(info);
+    modeSub.hidden = true;
+    modeSub.replaceChildren();
     return;
   }
 
+  modeSub.hidden = false;
   const isTime = currentMode === "time";
   const presets = isTime ? TIME_PRESETS : LINES_PRESETS;
   const activeVal = isTime ? timeValue : linesValue;
@@ -705,7 +714,7 @@ function renderModeSub(snippetTitle = "Loading...") {
     const btn = document.createElement("button");
     btn.type = "button";
     const active = activeVal === val;
-    btn.className = active ? "sub-btn active" : "sub-btn";
+    btn.className = active ? "seg sub-btn active" : "seg sub-btn";
     btn.dataset.val = String(val);
     btn.setAttribute("aria-pressed", String(active));
     btn.textContent = String(val);
@@ -714,7 +723,7 @@ function renderModeSub(snippetTitle = "Loading...") {
 
   const customBtn = document.createElement("button");
   customBtn.type = "button";
-  customBtn.className = isCustom ? "sub-btn active" : "sub-btn";
+  customBtn.className = isCustom ? "seg sub-btn active" : "seg sub-btn";
   customBtn.dataset.custom = "true";
   customBtn.setAttribute("aria-pressed", String(isCustom));
   customBtn.innerHTML = SLIDERS_ICON;
@@ -760,35 +769,27 @@ function closeCustomModal() {
 function renderLoadingState() {
   clearInterval(timer);
   clearTimeout(expireTimer);
-  clearTimeout(idleTimer);
-  cursorEl.classList.remove("typing");
-  cursorEl.hidden = true;
   spans = [];
+  curPos = -1;
   st = null;
 
-  $("title").textContent = currentLang + " \u00b7 " + currentDiff;
-  $("lang-badge").textContent = currentLang;
-  const diffBadge = $("diff-badge");
-  diffBadge.textContent = currentDiff;
-  diffBadge.dataset.diff = currentDiff;
+  syncMeta(currentLang, currentDiff, "");
 
   const isLines = currentMode === "lines";
   linesStat.hidden = !isLines;
   liveStats.classList.toggle("stats-4", isLines);
 
-  $("results").hidden = true;
-  $("typing").hidden = false;
-  targetScrollTop = 0;
-  codeEl.scrollTop = 0;
-  renderModeSub("Loading...");
+  window.TyperoUI?.hideResults?.();
+  window.TyperoUI?.setState?.("idle");
+  renderModeSub();
 
   $("wpm").textContent = "0";
   $("acc").textContent = "100%";
   $("time").textContent = (currentMode === "time" ? timeValue : 0).toFixed(1) + "s";
   if (isLines) linesProg.textContent = "0 / " + linesValue;
 
-  textEl.className = "loading";
-  textEl.textContent = "Loading snippets...";
+  codeEl.className = "code loading";
+  codeEl.textContent = "Loading snippets...";
 }
 
 function startRun(target, targetVal) {
@@ -819,30 +820,28 @@ function startRun(target, targetVal) {
   };
   clearInterval(timer);
   clearTimeout(expireTimer);
-  clearTimeout(idleTimer);
-  cursorEl.classList.remove("typing");
-  cursorEl.hidden = false;
 
-  $("title").textContent = target.title;
-  $("lang-badge").textContent = currentLang;
-  const diffBadge = $("diff-badge");
-  diffBadge.textContent = currentDiff;
-  diffBadge.dataset.diff = currentDiff;
+  syncMeta(currentLang, currentDiff, currentMode === "snippet" ? target.title : "");
 
   const isLines = currentMode === "lines";
   linesStat.hidden = !isLines;
   liveStats.classList.toggle("stats-4", isLines);
 
-  $("results").hidden = true;
-  $("typing").hidden = false;
-  targetScrollTop = 0;
-  codeEl.scrollTop = 0;
-  renderModeSub(target.title);
+  if (window.TyperoUI) {
+    window.TyperoUI.hideResults();
+    window.TyperoUI.setState("idle");
+    window.TyperoUI.onNext = () => nextProblem();
+    window.TyperoUI.progressDriven = currentMode === "time";
+    if (currentMode === "time") window.TyperoUI.setProgress(0);
+  }
+  renderModeSub();
 
-  textEl.className = "";
-  textEl.replaceChildren(...Array.from(target.code, (ch, idx) => createCharSpan(ch, tokens[idx])));
-  spans = textEl.children;
-  moveCursor();
+  codeEl.className = "code";
+  codeEl.replaceChildren();
+  spans = [];
+  curPos = -1;
+  appendLinesToCode(target.code, tokens, false);
+  setCurrentChar(0);
   updateStats();
 }
 
@@ -878,66 +877,26 @@ async function reset(reuseLast = false) {
 /* =====================================================================
    4. RENDERING HELPERS
    ===================================================================== */
+function setCurrentChar(nextPos) {
+  if (curPos >= 0 && curPos < spans.length) {
+    spans[curPos].classList.remove("cur");
+  }
+  curPos = (!st || st.done || nextPos < 0 || nextPos >= spans.length) ? -1 : nextPos;
+  if (curPos >= 0 && spans[curPos]) {
+    spans[curPos].classList.add("cur");
+  }
+}
+
 // Update one character's typing state class in O(1) while preserving syntax token class.
 function paint(i) {
   const stateCls = st.state[i] === 1
-    ? "char-correct"
+    ? "ok char-correct"
     : st.state[i] === 2
-      ? "char-incorrect"
+      ? "bad char-incorrect"
       : "char-untyped";
   const nlCls = st.text[i] === "\n" ? " nl" : "";
   const tokCls = st.tokens[i] ? " " + st.tokens[i] : "";
   spans[i].className = "ch" + nlCls + tokCls + " " + stateCls;
-}
-
-function ensureCursorVisible() {
-  if (!spans.length || $("typing").hidden) return;
-  const s = spans[Math.min(st.pos, spans.length - 1)];
-  const lineTop = s.offsetTop;
-  const lineBottom = lineTop + s.offsetHeight;
-  const viewTop = targetScrollTop;
-  const viewBottom = viewTop + codeEl.clientHeight;
-  const pad = 42;
-  let nextTop = null;
-  if (lineBottom + pad > viewBottom) {
-    nextTop = lineBottom + pad - codeEl.clientHeight;
-  } else if (lineTop - pad < viewTop) {
-    nextTop = Math.max(0, lineTop - pad);
-  }
-  if (nextTop !== null && nextTop !== targetScrollTop) {
-    targetScrollTop = nextTop;
-    codeEl.scrollTop = nextTop;
-  }
-}
-
-function getActiveGlyphRect(span) {
-  const rects = span.getClientRects();
-  return rects.length ? rects[0] : span.getBoundingClientRect();
-}
-
-function positionCursor() {
-  if (!spans.length || $("typing").hidden) return;
-  const s = spans[Math.min(st.pos, spans.length - 1)];
-  const codeRect = codeEl.getBoundingClientRect();
-  const rect = getActiveGlyphRect(s);
-  const left = rect.left - codeRect.left + codeEl.scrollLeft - codeEl.clientLeft;
-  const top = rect.top - codeRect.top + codeEl.scrollTop - codeEl.clientTop;
-  const height = Math.max(1, Math.round(rect.height * 100) / 100);
-  cursorEl.style.height = height + "px";
-  cursorEl.style.transform = "translate3d(" + left + "px, " + top + "px, 0)";
-}
-
-// Slide the cursor to the current character (CSS animates the move).
-function moveCursor() {
-  if (!spans.length || $("typing").hidden) return;
-  positionCursor();
-  ensureCursorVisible();
-}
-
-function markTypingActive() {
-  cursorEl.classList.add("typing");
-  clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => cursorEl.classList.remove("typing"), 500);
 }
 
 /* =====================================================================
@@ -976,6 +935,9 @@ function updateStats() {
   $("acc").textContent = s.acc + "%";
   if (st.mode === "time") {
     $("time").textContent = (st.start ? s.remaining : st.target).toFixed(1) + "s";
+    if (window.TyperoUI) {
+      window.TyperoUI.setProgress(st.start ? s.secs / st.target : 0);
+    }
   } else {
     $("time").textContent = s.secs.toFixed(1) + "s";
   }
@@ -994,15 +956,12 @@ function appendCodeChunk() {
   const additionTokens = tokenizeCode(addition, currentLang, st.bracketStack);
   st.lastTitle = chunk.lastTitle;
   st.text += addition;
-  const frag = document.createDocumentFragment();
   for (let i = 0; i < addition.length; i++) {
-    const tok = additionTokens[i];
-    st.tokens.push(tok);
+    st.tokens.push(additionTokens[i]);
     st.state.push(0);
     st.auto.push(false);
-    frag.appendChild(createCharSpan(addition[i], tok));
   }
-  textEl.appendChild(frag);
+  appendLinesToCode(addition, additionTokens, true);
   st.totalNewlines += (addition.match(/\n/g) || []).length;
 }
 
@@ -1043,8 +1002,7 @@ function typeChar(ch) {
     appendCodeChunk();
   }
   if (st.pos >= st.text.length) return finish(false);
-  markTypingActive();
-  moveCursor();
+  setCurrentChar(st.pos);
   updateStats();
 }
 
@@ -1059,66 +1017,23 @@ function backspace() {
     st.state[st.pos] = 0;
     paint(st.pos);
   } while (wasAuto && st.pos > 0);
-  markTypingActive();
-  moveCursor();
+  setCurrentChar(st.pos);
   updateStats();
 }
 
 /* =====================================================================
    7. RESULTS SCREEN
    ===================================================================== */
-function formatConfigBadge() {
-  if (st.mode === "time") return currentLang + " \u2022 time " + st.target + "s";
-  if (st.mode === "lines") return currentLang + " \u2022 lines " + st.target;
-  return currentLang + " \u2022 snippet";
-}
-
 function finish(timedOut = false) {
   st.done = true;
   st.timedOut = timedOut;
   st.end = timedOut ? st.start + st.target * 1000 : performance.now();
   clearInterval(timer);
   clearTimeout(expireTimer);
-  clearTimeout(idleTimer);
-  cursorEl.classList.remove("typing");
+  setCurrentChar(-1);
 
   const s = getStats();
-  $("results-title").textContent = st.mode === "snippet"
-    ? st.title
-    : st.mode === "time"
-      ? currentLang + " Time Trial"
-      : currentLang + " Lines Sprint";
-  $("results-config").textContent = formatConfigBadge();
-  const resultsMeta = $("results-meta");
-  resultsMeta.textContent = currentDiff;
-  resultsMeta.dataset.diff = currentDiff;
-  $("r-wpm").textContent = s.net;
-  $("r-raw").textContent = s.raw;
-  $("r-acc").textContent = s.acc + "%";
-  $("r-time").textContent = s.secs.toFixed(1) + "s";
-
-  // Most missed symbols, highest count first
-  const list = $("misses");
-  const rows = Object.entries(st.misses).sort((a, b) => b[1] - a[1]);
-  list.replaceChildren(...(rows.length ? rows : [null]).map((row) => {
-    const li = document.createElement("li");
-    if (!row) {
-      li.className = "none";
-      li.textContent = "No symbol mistakes. Clean run.";
-      return li;
-    }
-    const k = document.createElement("kbd");
-    k.textContent = row[0];
-    const n = document.createElement("span");
-    n.className = "count";
-    n.textContent = "x" + row[1];
-    li.append(k, n);
-    return li;
-  }));
-
-  $("typing").hidden = true;
-  const resultsEl = $("results");
-  resultsEl.hidden = false;
+  window.TyperoUI?.setState?.("done");
 }
 
 function nextProblem() {
@@ -1210,8 +1125,6 @@ customModal.addEventListener("click", (e) => {
 });
 
 $("restart").addEventListener("click", () => { document.activeElement?.blur(); reset(false); });
-$("retry").addEventListener("click", () => { document.activeElement?.blur(); reset(true); });
-$("next").addEventListener("click", () => { document.activeElement?.blur(); nextProblem(); });
 
 document.addEventListener("keydown", (e) => {
   if (!customModal.hidden) {
@@ -1223,15 +1136,9 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") { e.preventDefault(); reset(false); return; }
   if (isLoading || !st) return;
+  if (st.done) return;
   if (e.target.closest("button") && (e.key === "Enter" || e.key === " ")) return;
-  if (st.done) {
-    if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      e.preventDefault();
-      nextProblem();
-    }
-    return;
-  }
-  if (e.key === "Tab" || e.key === " ") e.preventDefault();   // no focus jump or page scroll
+  if (e.key === "Tab" || e.key === " ") e.preventDefault();   // no page scroll while typing
   if (e.ctrlKey || e.metaKey || e.altKey) return;             // keep browser shortcuts working
   if (e.key === "Backspace") { e.preventDefault(); backspace(); return; }
   const ch = e.key === "Enter" ? "\n" : e.key.length === 1 ? e.key : null;
@@ -1240,17 +1147,12 @@ document.addEventListener("keydown", (e) => {
   typeChar(ch);
 });
 
-function handleViewportUpdate() {
-  syncSegIndicators();
-  moveCursor();
-}
-
-codeEl.addEventListener("scroll", positionCursor, { passive: true });
-window.addEventListener("resize", handleViewportUpdate);
-document.fonts.ready.then(handleViewportUpdate);     // re-align once fonts have loaded
-if (document.fonts && typeof document.fonts.addEventListener === "function") {
-  document.fonts.addEventListener("loadingdone", handleViewportUpdate);
-}
+document.addEventListener("DOMContentLoaded", () => {
+  if (window.TyperoUI) {
+    window.TyperoUI.onNext = () => nextProblem();
+    window.TyperoUI.progressDriven = currentMode === "time";
+  }
+});
 
 loadPreferences();
 reset(false);
