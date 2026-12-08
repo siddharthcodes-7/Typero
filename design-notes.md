@@ -52,3 +52,16 @@
 | 22 | End of test | `finish()` (`script.js:1131`) | Hook A calls `window.TyperoUI?.showResults(...)` (plus Hook B `TyperoUI.onNext = () => nextProblem()` & `HideResults` on reset) |
 
 ---
+
+## 3. Phase 5 Skill Audit (`design-system/typero/MASTER.md` & `SKILL.md`)
+- [x] **No emojis used as icons**: Zero emoji glyphs in `files/index.html`, `files/ui.js`, or `files/script.js` (uses SVG sparkline, CSS swatch/caret shapes, and SVG sliders icon in Custom button).
+- [x] **All icons from consistent SVG/semantic set**: Custom button uses clean 2px-stroke SVG (`SLIDERS_ICON`) and Results uses vector `<svg class="results__spark">` (`aria-label`).
+- [x] **`cursor: pointer` on clickable elements**: Applied on `button`, `.theme-switch label`, and `.theme-switch input`.
+- [x] **Hover states with smooth transitions without layout shift**: `color`, `background-color`, `border-color`, `box-shadow` transitions (`0.12s`–`0.35s`), no `scale()` or layout-shifting transforms on hover.
+- [x] **Contrast requirements (`qa/contrast.py`)**: Light mode (`paper`): `ink-3` `4.8:1` (`>= 4.5:1`), `wrong chip` `5.3:1`, lowest untyped syntax `3.1:1` (`>= 3.0:1`), accent `#2e6fff` `4.2:1` (used for focus rings, graphic lines, and large numerals >= 34px). Dark modes (`noir`, `abyss`): `ink-3` `5.0:1`/`5.1:1`, `accent` `4.9:1`/`14.7:1`, `wrong chip` `5.2:1`/`5.6:1`, lowest untyped token `3.2:1`/`3.1:1`.
+- [x] **Visible focus states for keyboard navigation**: `:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }` plus `.theme-switch label:has(input:focus-visible)`; `Tab` traversal verified across all header/setup/readout/editor controls in `idle`.
+- [x] **`prefers-reduced-motion` respected**: Covered by Section 12 `@media (prefers-reduced-motion: reduce)` (`0.001ms` duration, `.caret { transition: none }`) and `ui.js` `reduced.matches` checks; note `page.emulateMedia()` is unsupported in the browser QA sandbox so runtime emulation remains unverified in a live browser.
+- [x] **Responsive & mobile touch targets (`>=44px` on mobile, zero horizontal overflow)**: Verified at `390x844` (`44x44` swatches, `44px` `.seg` / `.btn-restart` / `#results` buttons, `359.2px <= 375.2px` max container right across `noir`, `abyss`, `paper`) and desktop (`1620x860` & `810x430` zoom equivalent).
+- [x] **No content hidden behind fixed navbars & no horizontal scroll**: Single-grid layout with `min-width: 0` / `grid-template-columns: minmax(0, 1fr)`; mobile `.app` uses scrollable flow without fixed/overlapping bars.
+- [-] **Native/mobile app-only checklist items (iOS `44pt`/Android `48dp` native tabs, Dynamic Type, safe-area home indicator, password/form multi-error summary, carousels)**: Not applicable to this vanilla desktop/mobile web typing application (web touch target parity satisfied via `44px` mobile rule).
+
