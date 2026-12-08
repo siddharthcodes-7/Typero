@@ -88,8 +88,6 @@ const inFlightPools = new Map();
    ===================================================================== */
 const SYMBOLS = "{}[]();:=+-<>";   // characters tracked in "Most missed symbols"
 const MODE_KEY = "typero-mode";
-const THEME_KEY = "typero_theme";
-const VALID_THEMES = new Set(["ui-1", "ui-2", "ui-3"]);
 const TIME_PRESETS = [15, 30, 60, 120];
 const LINES_PRESETS = [5, 10, 15, 25];
 const TIME_BUFFER_LINES = 30;
@@ -108,10 +106,6 @@ const editorShell = document.querySelector(".editor-shell");
 const codeEl = $("code");
 const textEl = $("text");
 const cursorEl = $("cursor");
-const themesToggleBtn = $("themesToggleBtn");
-const themesPopover = $("themesPopover");
-const themeWrap = document.querySelector(".theme-switcher-wrap");
-const mouseLight = $("mouseLight");
 const customModal = $("custom-modal");
 const customForm = $("custom-form");
 const customInput = $("custom-input");
@@ -132,57 +126,9 @@ let spans = [];         // one <span> per character
 let timer = null;       // interval that refreshes the live stats
 let expireTimer = null; // exact countdown expiration timer in time mode
 let idleTimer = null;   // restores caret blink after 500ms idle
-let blueprintAnimTimer = null;
 let targetScrollTop = 0;
 let isLoading = false;
 let loadSeq = 0;
-
-function isThemesPopoverOpen() {
-  return !themesPopover.classList.contains("hidden");
-}
-
-function setThemesPopoverOpen(open) {
-  themesPopover.classList.toggle("hidden", !open);
-  themesToggleBtn.setAttribute("aria-expanded", String(open));
-}
-
-function applyTheme(themeId, persist = true) {
-  const next = VALID_THEMES.has(themeId) ? themeId : "ui-3";
-  document.documentElement.setAttribute("data-theme", next);
-  if (persist) {
-    try { localStorage.setItem(THEME_KEY, next); } catch {}
-  }
-
-  for (const btn of document.querySelectorAll(".theme-option")) {
-    const active = btn.dataset.setTheme === next;
-    btn.classList.toggle("is-active", active);
-    btn.setAttribute("aria-checked", String(active));
-  }
-
-  clearTimeout(blueprintAnimTimer);
-  document.body.classList.remove("blueprint-sketch-anim");
-  if (next === "ui-1") {
-    void document.body.offsetWidth;
-    document.body.classList.add("blueprint-sketch-anim");
-    blueprintAnimTimer = setTimeout(() => {
-      document.body.classList.remove("blueprint-sketch-anim");
-    }, 950);
-  }
-
-  requestAnimationFrame(() => {
-    handleViewportUpdate();
-    if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(handleViewportUpdate);
-    }
-  });
-  setTimeout(handleViewportUpdate, 160);
-}
-
-function replayAnimation(el) {
-  el.classList.remove("animate-in");
-  void el.offsetWidth;
-  el.classList.add("animate-in");
-}
 
 function shuffleCopy(items) {
   const arr = items.slice();
@@ -892,7 +838,6 @@ function startRun(target, targetVal) {
   targetScrollTop = 0;
   codeEl.scrollTop = 0;
   renderModeSub(target.title);
-  replayAnimation(editorShell);
 
   textEl.className = "";
   textEl.replaceChildren(...Array.from(target.code, (ch, idx) => createCharSpan(ch, tokens[idx])));
@@ -1174,7 +1119,6 @@ function finish(timedOut = false) {
   $("typing").hidden = true;
   const resultsEl = $("results");
   resultsEl.hidden = false;
-  replayAnimation(resultsEl);
 }
 
 function nextProblem() {
@@ -1269,49 +1213,7 @@ $("restart").addEventListener("click", () => { document.activeElement?.blur(); r
 $("retry").addEventListener("click", () => { document.activeElement?.blur(); reset(true); });
 $("next").addEventListener("click", () => { document.activeElement?.blur(); nextProblem(); });
 
-themesToggleBtn.addEventListener("click", (e) => {
-  e.stopPropagation();
-  setThemesPopoverOpen(!isThemesPopoverOpen());
-});
-
-themesPopover.addEventListener("click", (e) => {
-  const btn = e.target.closest(".theme-option");
-  if (!btn) return;
-  applyTheme(btn.dataset.setTheme, true);
-  setThemesPopoverOpen(false);
-  btn.blur();
-  themesToggleBtn.blur();
-});
-
-document.addEventListener("click", (e) => {
-  if (isThemesPopoverOpen() && themeWrap && !themeWrap.contains(e.target)) {
-    setThemesPopoverOpen(false);
-  }
-});
-
-document.addEventListener("pointermove", (e) => {
-  if (document.documentElement.getAttribute("data-theme") !== "ui-3") return;
-  if (mouseLight) {
-    mouseLight.style.setProperty("--mx", e.clientX + "px");
-    mouseLight.style.setProperty("--my", e.clientY + "px");
-  }
-  const card = e.target.closest(".typero-card.card");
-  if (card) {
-    const r = card.getBoundingClientRect();
-    card.style.setProperty("--card-mx", (e.clientX - r.left) + "px");
-    card.style.setProperty("--card-my", (e.clientY - r.top) + "px");
-  }
-}, { passive: true });
-
 document.addEventListener("keydown", (e) => {
-  if (isThemesPopoverOpen()) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      setThemesPopoverOpen(false);
-      themesToggleBtn.blur();
-      return;
-    }
-  }
   if (!customModal.hidden) {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -1350,8 +1252,5 @@ if (document.fonts && typeof document.fonts.addEventListener === "function") {
   document.fonts.addEventListener("loadingdone", handleViewportUpdate);
 }
 
-let initialTheme = "ui-3";
-try { initialTheme = localStorage.getItem(THEME_KEY) || "ui-3"; } catch {}
-applyTheme(initialTheme, true);
 loadPreferences();
 reset(false);
