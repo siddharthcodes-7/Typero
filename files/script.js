@@ -815,6 +815,7 @@ function startRun(target, targetVal) {
     keys: 0,
     hits: 0,                // total keystrokes, and how many were correct
     misses: {},             // wrong keystrokes per expected symbol
+    samples: [],            // wpm per second for results sparkline
     done: false,
     timedOut: false,
   };
@@ -896,7 +897,8 @@ function paint(i) {
       : "char-untyped";
   const nlCls = st.text[i] === "\n" ? " nl" : "";
   const tokCls = st.tokens[i] ? " " + st.tokens[i] : "";
-  spans[i].className = "ch" + nlCls + tokCls + " " + stateCls;
+  const curCls = (!st.done && i === st.pos) ? " cur" : "";
+  spans[i].className = "ch" + nlCls + tokCls + " " + stateCls + curCls;
 }
 
 /* =====================================================================
@@ -930,6 +932,9 @@ function updateStats() {
   if (st.mode === "time" && st.start && s.remaining <= 0 && !st.done) {
     finish(true);
     return;
+  }
+  while (st.start && !st.done && Math.floor(s.secs) > st.samples.length) {
+    st.samples.push(s.net);
   }
   $("wpm").textContent = s.net;
   $("acc").textContent = s.acc + "%";
@@ -1033,7 +1038,20 @@ function finish(timedOut = false) {
   setCurrentChar(-1);
 
   const s = getStats();
-  window.TyperoUI?.setState?.("done");
+  if (st.samples.length === 0 || s.secs >= 1.5) st.samples.push(s.net);
+  if (window.TyperoUI) {
+    window.TyperoUI.onNext = () => nextProblem();
+    window.TyperoUI.setProgress(1);
+    window.TyperoUI.showResults({
+      wpm: s.net,
+      acc: s.acc,
+      time: s.secs,
+      chars: st.keys,
+      correct: st.hits,
+      wrong: Math.max(0, st.keys - st.hits),
+      samples: st.samples,
+    });
+  }
 }
 
 function nextProblem() {
