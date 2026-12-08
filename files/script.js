@@ -897,8 +897,7 @@ function paint(i) {
       : "char-untyped";
   const nlCls = st.text[i] === "\n" ? " nl" : "";
   const tokCls = st.tokens[i] ? " " + st.tokens[i] : "";
-  const curCls = (!st.done && i === st.pos) ? " cur" : "";
-  spans[i].className = "ch" + nlCls + tokCls + " " + stateCls + curCls;
+  spans[i].className = "ch" + nlCls + tokCls + " " + stateCls;
 }
 
 /* =====================================================================
@@ -1038,6 +1037,7 @@ function finish(timedOut = false) {
   setCurrentChar(-1);
 
   const s = getStats();
+  updateStats();
   if (st.samples.length === 0 || s.secs >= 1.5) st.samples.push(s.net);
   if (window.TyperoUI) {
     window.TyperoUI.onNext = () => nextProblem();
@@ -1155,8 +1155,13 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { e.preventDefault(); reset(false); return; }
   if (isLoading || !st) return;
   if (st.done) return;
-  if (e.target.closest("button") && (e.key === "Enter" || e.key === " ")) return;
-  if (e.key === "Tab" || e.key === " ") e.preventDefault();   // no page scroll while typing
+  if (e.target.closest("a, button, input, select, textarea") && (e.key === "Enter" || e.key === " " || e.key === "Tab")) return;
+  if (e.key === "Tab") {
+    if (!st.start || document.documentElement.hasAttribute("data-peek")) return;
+    e.preventDefault();
+    return;
+  }
+  if (e.key === " ") e.preventDefault();   // no page scroll while typing
   if (e.ctrlKey || e.metaKey || e.altKey) return;             // keep browser shortcuts working
   if (e.key === "Backspace") { e.preventDefault(); backspace(); return; }
   const ch = e.key === "Enter" ? "\n" : e.key.length === 1 ? e.key : null;
