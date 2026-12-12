@@ -52,9 +52,11 @@
     if (!THEMES[id]) id = "noir";
     const apply = () => {
       root.dataset.theme = id;
-      try {
-        localStorage.setItem(THEME_KEY, id);
-      } catch (_) {}
+      if (opts.persist !== false) {
+        try {
+          localStorage.setItem(THEME_KEY, id);
+        } catch (_) {}
+      }
       const meta = $('meta[name="theme-color"]');
       if (meta) meta.setAttribute("content", THEMES[id]);
       const radio = $(`input[name="theme"][value="${id}"]`);
@@ -86,6 +88,7 @@
     "keydown",
     (e) => {
       if (isEditable(e.target)) return;
+      if (e.key === "Enter" && e.target.closest?.(".btn-gesture-nav")) return;
       const state = root.dataset.state;
       if (e.key === "Escape") {
         markRestart();
@@ -329,6 +332,12 @@
     } catch (_) {}
     setTheme(saved || root.dataset.theme || "noir", { animate: false });
     if (!root.dataset.state) root.dataset.state = "idle";
+
+    window.addEventListener("storage", (event) => {
+      if (event.key === THEME_KEY && THEMES[event.newValue]) {
+        setTheme(event.newValue, { animate: false, persist: false });
+      }
+    });
 
     let pointerSwitch = false;
     $$('input[name="theme"]').forEach((r) => {
