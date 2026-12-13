@@ -1,0 +1,740 @@
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const input = $("race-input");
+  const passage = $("race-passage");
+  const lights = document.querySelector(".start-lights");
+  const modeButtons = [...document.querySelectorAll("[data-race-mode]")];
+  const language = $("race-language");
+  const lethalToggle = $("raceLethalToggle");
+  const scoreButtons = [...document.querySelectorAll("[data-race-scores]")];
+  const themes = ["noir", "abyss", "paper"];
+  const languages = ["Python", "JavaScript", "C++", "Java"];
+  const words = [
+    "A good tool makes the next step clear. Put the important information where people can see it, then give them enough room to make a decision. Details matter most when they help someone finish a real task.",
+    "The fastest way through a mistake is to slow down long enough to see it. Take a breath, find the wrong letter, and try again. A steady rhythm carries you farther than a burst of speed followed by a pause.",
+    "Good code makes its promises visible. A clear name says what a value means, a small function shows what can change, and a thoughtful test explains why the result matters.",
+    "Rain tapped against the workshop windows while the last train left the station. Inside, a lamp lit the desk and a small stack of notebooks. There was time for one more page before the lights went out.",
+    "Start with a small experiment. Write down what you expect to see, change one thing, and watch what happens. If the result surprises you, keep the surprise and try to explain it."
+  ];
+  const opponents = [
+    ["kenji_dev", "🇯🇵"], ["lena.cpp", "🇩🇪"], ["mateus_js", "🇧🇷"], ["ada_lines", "🇬🇧"],
+    ["mei_codes", "🇸🇬"], ["varun.dev", "🇮🇳"], ["sofie_keys", "🇸🇪"], ["noah.dev", "🇨🇦"]
+  ];
+  const cars = [
+    ["#facc15", "M5 21l9-3 10-8h17l13 9 13 2 3 5H4z", "M23 12h16l8 6H16z"],
+    ["#22c55e", "M4 21l8-3 14-9h15l9 10 17 2 3 5H4z", "M26 11h13l6 7H17z"],
+    ["#ef4444", "M4 20l14-2 11-10h14l8 8 14 3 5 7H5z", "M29 10h12l7 8H19z"],
+    ["#38bdf8", "M4 21l11-4 9-7h16l15 8 12 1 3 7H4z", "M24 12h15l10 6H17z"]
+  ];
+  const historyKey = "typero.race.history";
+  const protocol = "typero-race-v1";
+  const maxRaceMs = 180_000;
+  const handlePattern = /^[A-Za-z0-9._-]{2,24}$/;
+  const idPattern = /^[a-f0-9]{24}$/;
+  const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, "0")).join("");
+  const id = uid();
+  const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+  const unit = n => Number.isInteger(n) && n >= 0;
+  const within = (n, max) => unit(n) && n <= max;
+  const read = key => {
+    try { return localStorage.getItem(key); } catch { return null; }
+  };
+  const write = (key, value) => {
+    try { localStorage.setItem(key, value); } catch {}
+  };
+  const username = () => {
+    const name = (read("typero.username") || "").trim().replace(/^@+/, "");
+    return handlePattern.test(name) ? name : "driver";
+  };
+  const boundedHandle = name => typeof name === "string" && handlePattern.test(name);
+  const isId = value => typeof value === "string" && idPattern.test(value);
+  const supportedMode = mode => mode === "words" || languages.includes(mode);
+  const time = ms => {
+    const seconds = Math.floor(Math.max(0, ms) / 1000);
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  };
+  const ordinal = number => ["1st", "2nd", "3rd", "4th"][number - 1];
+  const medal = ["🥇", "🥈", "🥉", ""];
+  const wpm = (count, ms) => clamp(Math.round(count * 12_000 / Math.max(1000, ms)), 0, 400);
+
+  const lanes = cars.map(([color, body, glass], index) => {
+    const lane = $("race-lane").content.firstElementChild.cloneNode(true);
+    lane.style.setProperty("--car", color);
+    lane.querySelector(".lane-no").textContent = String(index + 1).padStart(2, "0");
+    lane.querySelector(".lane-car").innerHTML =
+      '<svg viewBox="0 0 74 33" focusable="false" aria-hidden="true">' +
+      '<path d="M4 22h63v6H4z" fill="#11151c"/>' +
+      '<path d="' + body + '" fill="currentColor"/>' +
+      '<path d="' + glass + '" fill="#27313c"/>' +
+      '<path d="M8 23h55" fill="none" stroke="#fff" stroke-opacity=".5"/>' +
+      '<circle cx="17" cy="26" r="5.5" fill="#141821" stroke="#808896"/>' +
+      '<circle cx="57" cy="26" r="5.5" fill="#141821" stroke="#808896"/>' +
+      '<path d="M65 22h5v2h-5z" fill="#fff3c7"/></svg>';
+    $("race-track").append(lane);
+    return {
+      lane,
+      name: lane.querySelector(".lane-name"),
+      kind: lane.querySelector(".lane-kind"),
+      speed: lane.querySelector(".lane-speed"),
+      place: lane.querySelector(".lane-place"),
+      car: lane.querySelector(".lane-car"),
+      motion: lane.querySelector(".lane-motion")
+    };
+  });
+
+  let mode = "words";
+  let lethalMode = false;
+  let scoreView = "latest";
+  let search;
+  let race;
+  let generation = 0;
+  let phase = "idle";
+  let previousWord = -1;
+  let lastTitle;
+  let shownStatus;
+  let spans = [];
+  let renderedCount = 0;
+  let renderedError = false;
+  let previousInput = "";
+  let attempts = 0;
+  let mistakes = 0;
+  let lastProgress = -Infinity;
+  let lastPaint = 0;
+  let historyMemory = [];
+  let channel;
+  let socket;
+  try { channel = new BroadcastChannel("typero-race-vs"); } catch {}
+  try {
+    if (typeof window.TYPERO_RACE_WS_URL === "string" && window.TYPERO_RACE_WS_URL) {
+      const url = new URL(window.TYPERO_RACE_WS_URL);
+      if (["wss:", "ws:"].includes(url.protocol) && !url.username && !url.password) socket = new WebSocket(url);
+    }
+  } catch {}
+
+  function broadcast(payload) {
+    const packet = { protocol, from: id, ...payload };
+    channel?.postMessage(packet);
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(packet));
+  }
+
+  function setStatus(text, count = "") {
+    if (shownStatus !== text) {
+      $("race-status").textContent = text;
+      shownStatus = text;
+    }
+    lights.dataset.count = count;
+  }
+
+  function setPhase(next) {
+    phase = next;
+    document.body.dataset.racePhase = next;
+    const locked = next !== "idle" && next !== "finished";
+    for (const control of [...modeButtons, language, lethalToggle, $("race-new")]) control.disabled = locked;
+    input.disabled = next !== "racing";
+    input.readOnly = input.disabled;
+    $("race-start-label").textContent = next === "finished" ? "Start New Race" : "Start Race";
+  }
+
+  function setLethal(enabled) {
+    lethalMode = enabled;
+    document.body.dataset.lethal = String(enabled);
+    lethalToggle.setAttribute("aria-pressed", String(enabled));
+    $("race-lethal-label").textContent = "Lethal Mode: " + (enabled ? "On" : "Off");
+    $("race-lethal-badge").hidden = !enabled;
+  }
+
+  function applyTheme(value) {
+    const theme = themes.includes(value) ? value : "noir";
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('input[name="theme"][value="' + theme + '"]').checked = true;
+  }
+
+  function loadHistory() {
+    try {
+      const saved = JSON.parse(read(historyKey));
+      if (!Array.isArray(saved)) return historyMemory;
+      return saved.slice(0, 80).filter(score =>
+        score && isId(score.race) && isId(score.player) && boundedHandle(score.name) &&
+        within(score.wpm, 400) && within(score.accuracy, 100) &&
+        (score.dnf === true || (within(score.place, 4) && score.place > 0)) && unit(score.date)
+      );
+    } catch { return historyMemory; }
+  }
+
+  async function saveResult(result, score) {
+    const entry = {
+      race: result.key, player: id, name: score.name, wpm: score.wpm,
+      accuracy: score.accuracy, place: score.place, date: score.date, dnf: Boolean(score.crashed)
+    };
+    const commit = () => {
+      historyMemory = [entry, ...loadHistory().filter(record =>
+        record.race !== entry.race || record.player !== entry.player
+      )].sort((a, b) => b.date - a.date).slice(0, 80);
+      write(historyKey, JSON.stringify(historyMemory));
+      showScores();
+    };
+    if (navigator.locks) {
+      try { await navigator.locks.request(historyKey, commit); } catch { commit(); }
+    } else commit();
+  }
+
+  const relativeTime = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  function ago(date) {
+    const seconds = Math.floor(Math.max(0, Date.now() - date) / 1000);
+    if (seconds < 60) return "Just now";
+    if (seconds < 3600) return relativeTime.format(-Math.floor(seconds / 60), "minute");
+    if (seconds < 86400) return relativeTime.format(-Math.floor(seconds / 3600), "hour");
+    return relativeTime.format(-Math.floor(seconds / 86400), "day");
+  }
+
+  function showScores() {
+    const history = loadHistory();
+    const myScores = history.filter(score => score.name === username());
+    $("race-best").textContent = Math.max(0, ...myScores.filter(score => !score.dnf).map(score => score.wpm));
+    const scores = scoreView === "mine" ? myScores : scoreView === "best" ? history.filter(score => !score.dnf) : history;
+    if (scoreView === "best") scores.sort((a, b) => b.wpm - a.wpm || b.accuracy - a.accuracy || b.date - a.date);
+    const rows = scores.slice(0, 12).map((score, index) => {
+      const row = document.createElement("tr");
+      const fields = [scoreView === "best" ? index + 1 : score.dnf ? "—" : ordinal(score.place),
+        "@" + score.name + (score.dnf ? " · DNF (Lethal)" : ""), score.wpm, score.accuracy + "%", ago(score.date)];
+      for (const field of fields) row.insertCell().textContent = field;
+      return row;
+    });
+    if (!rows.length) {
+      const row = document.createElement("tr");
+      const cell = row.insertCell();
+      cell.colSpan = 5;
+      cell.textContent = "Finish a race to set your first score.";
+      rows.push(row);
+    }
+    $("race-scores").replaceChildren(...rows);
+  }
+
+  async function choosePassage(key) {
+    if (key === "words") {
+      const step = 1 + Math.floor(Math.random() * (words.length - 1));
+      previousWord = (previousWord + step) % words.length;
+      return { text: words[previousWord], title: "Words" };
+    }
+    const pool = await Promise.race([
+      loadPool(key, "Easy"),
+      new Promise(resolve => setTimeout(() => resolve(getFallbackPool(key)), 1300))
+    ]);
+    if (key !== raceMode()) return null;
+    const item = nextSnippetFromPool(pool, lastTitle);
+    lastTitle = item.title;
+    const code = item.code.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").trimEnd();
+    const excerpt = code.split("\n").slice(0, 12).join("\n").slice(0, 460).trimEnd();
+    return { text: excerpt, title: key + " · " + item.title.slice(0, 70) };
+  }
+
+  function raceMode() { return mode === "words" ? mode : language.value; }
+
+  function setPassage(content, title) {
+    const fragment = document.createDocumentFragment();
+    spans = Array.from({ length: content.length }, (_, index) => {
+      const span = document.createElement("span");
+      if (content[index] === "\n") span.className = "race-newline";
+      span.textContent = content[index];
+      fragment.append(span);
+      return span;
+    });
+    passage.replaceChildren(fragment);
+    passage.scrollTop = 0;
+    renderedCount = 0;
+    renderedError = false;
+    spans[0]?.classList.add("is-cur");
+    $("race-passage-title").textContent = title;
+    input.maxLength = content.length;
+  }
+
+  function lobbyCandidates() {
+    // Background tabs can batch their heartbeat timers.
+    const fresh = performance.now() - 2200;
+    return [...search.candidates.values()].filter(entry => entry.id === id || entry.seen > fresh)
+      .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  }
+
+  function paintLobby() {
+    const peers = lobbyCandidates().filter(entry => entry.id !== id).slice(0, 3);
+    const elapsed = performance.now() - search.since;
+    paintLane(0, { name: search.offer.name, own: true });
+    for (let i = 1; i < lanes.length; i++) {
+      const peer = peers[i - 1];
+      const [name, flag] = opponents[(search.seed + i - 1) % opponents.length];
+      paintLane(i, peer || (elapsed >= 480 + 340 * (i - 1) ? { name, flag, bot: true } : null));
+    }
+  }
+
+  function paintLane(index, racer) {
+    const lane = lanes[index];
+    lane.lane.dataset.status = racer?.crashed ? "crashed" : !racer ? "waiting" : !race ? "pit" : "racing";
+    lane.lane.dataset.fast = racer?.wpm >= 85 && racer.done == null && !racer.left ? "true" : "false";
+    lane.car.classList.toggle("is-crashed", Boolean(racer?.crashed));
+    lane.name.textContent = racer ? (racer.flag ? racer.flag + " " : "") + "@" + racer.name : "Open lane";
+    lane.kind.textContent = !racer ? "" : racer.own ? "YOU" : racer.bot ? "BOT" : racer.crashed ? "DNF" : racer.left ? "LEFT" : "LIVE";
+    lane.kind.hidden = !racer;
+    lane.speed.textContent = racer?.crashed ? "CRASHED" : (racer?.wpm || 0) + " WPM";
+    lane.place.textContent = racer?.done != null ? (medal[racer.place - 1] + " " + ordinal(racer.place)).trim() : "";
+    lane.motion.style.setProperty("--position", (racer && race ? racer.count * 100 / race.text.length : 0) + "%");
+  }
+
+  function seededRandom(seed) {
+    let state = seed >>> 0;
+    return () => {
+      state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
+  }
+
+  function botRacers(packet) {
+    const seed = parseInt(packet.key.slice(0, 8), 16);
+    const random = seededRandom(seed);
+    return Array.from({ length: 4 - packet.members.length }, (_, index) => {
+      const nextName = (seed + index) % opponents.length;
+      const [name, flag] = opponents[nextName];
+      const pace = clamp(packet.pace + [-12, 3, 20][index] + (random() - 0.5) * 10, 42, 115);
+      let at = 300 + random() * 420;
+      const marks = [0];
+      for (let i = 0; i < packet.text.length; i++) {
+        const char = packet.text[i];
+        at += 12_000 / pace * (.69 + random() * .64 + Math.sin(i / 9 + index) * .17);
+        if (/[.,;:{}()[\]\n]/.test(char)) at += 75 + random() * 100;
+        if (random() < .032) at += 260 + random() * 120;
+        marks.push(at);
+      }
+      return { id: "bot-" + index, name, flag, bot: true, marks };
+    });
+  }
+
+  function makeRacer(entry) {
+    return { ...entry, count: 0, accuracy: 100, wpm: 0, done: null, seq: 0, place: null };
+  }
+
+  function acceptStart(packet, startAt = performance.now() + packet.delay) {
+    const members = packet.members.map(member => makeRacer({ ...member, own: member.id === id }));
+    const local = members.find(member => member.own);
+    local.name = search?.offer.name ?? race.local.name;
+    const grid = [local, ...members.filter(member => member !== local), ...botRacers(packet).map(makeRacer)];
+    race = {
+      key: packet.key, text: packet.text, lethal: packet.lethal, local, grid,
+      packet, startAt, ended: false
+    };
+    search = null;
+    setPhase("countdown");
+    setPassage(packet.text, packet.title);
+    $("race-help").textContent = race.lethal ? "One mistake ends the race." : "Fix typos before continuing. Use Enter for a new line.";
+    const left = clamp(Math.ceil((startAt - performance.now()) / 1000), 1, 3);
+    setStatus("Race starts in " + left, left);
+    grid.forEach((racer, i) => paintLane(i, racer));
+  }
+
+  function launch(candidates) {
+    const packet = {
+      type: "start", key: search.offer.ticket, mode: search.offer.mode, lethal: search.offer.lethal,
+      revision: 0, delay: 3150,
+      members: candidates.slice(0, 4).map(({ id: player, ticket, name }) => ({ id: player, ticket, name })),
+      text: search.passage.text, title: search.passage.title,
+      pace: historyPace()
+    };
+    broadcast(packet);
+    acceptStart(packet);
+  }
+
+  function historyPace() {
+    const scores = loadHistory().filter(score => !score.dnf && score.name === username()).slice(0, 10);
+    return scores.length ? clamp(Math.round(scores.reduce((sum, score) => sum + score.wpm, 0) / scores.length), 42, 115) : 65;
+  }
+
+  function leaveRace() {
+    if (search) broadcast({ type: "withdraw", ticket: search.offer.ticket });
+    if (race && !race.ended && race.local.done == null && !race.local.left) broadcast({ type: "leave", key: race.key });
+  }
+
+  function readyLobby() {
+    leaveRace();
+    generation++;
+    setPhase("idle");
+    search = null;
+    race = null;
+    input.value = "";
+    input.placeholder = "Click Start Race to begin…";
+    input.removeAttribute("aria-invalid");
+    $("race-podium").hidden = true;
+    $("race-disable-lethal").hidden = true;
+    $("race-again-label").textContent = "Race Again";
+    $("race-clock").textContent = "0:00";
+    $("race-wpm").textContent = "0";
+    $("race-accuracy").textContent = "100%";
+    $("race-position").textContent = "—";
+    $("race-progress").textContent = "0%";
+    $("race-help").textContent = lethalMode ? "One mistake ends the race." : "Choose a mode, then start the race.";
+    previousInput = "";
+    attempts = 0;
+    mistakes = 0;
+    lastProgress = -Infinity;
+    lastPaint = 0;
+    setStatus("Ready to race");
+    setPassage("", mode === "words" ? "Passage" : raceMode());
+    for (let i = 0; i < 4; i++) paintLane(i, i === 0 ? { name: username(), own: true } : null);
+  }
+
+  async function startMatch() {
+    if (phase !== "idle" && phase !== "finished") return;
+    readyLobby();
+    const version = generation;
+    const key = raceMode();
+    setPhase("loading");
+    input.placeholder = "Type here when the race starts…";
+    setStatus("Finding racers…");
+    const selected = await choosePassage(key);
+    if (version !== generation || !selected) return;
+    const since = performance.now();
+    const offer = { id, ticket: uid(), name: username(), mode: key, lethal: lethalMode, at: Date.now() };
+    search = { offer, since, sent: since, passage: selected, seed: parseInt(offer.ticket.slice(0, 8), 16),
+      candidates: new Map([[id, { ...offer, seen: since }]]) };
+    setPhase("search");
+    broadcast({ type: "offer", offer });
+  }
+
+  function validOffer(offer, from) {
+    return offer && offer.id === from && isId(offer.ticket) && boundedHandle(offer.name) &&
+      supportedMode(offer.mode) && typeof offer.lethal === "boolean" &&
+      unit(offer.at) && Math.abs(Date.now() - offer.at) < 60_000;
+  }
+
+  function validStart(packet) {
+    const current = search?.offer ?? race?.packet;
+    const ticket = search?.offer.ticket ?? race?.local.ticket;
+    if (!current || packet.mode !== current.mode || packet.lethal !== current.lethal || !isId(packet.key) ||
+        !unit(packet.revision) || !within(packet.delay, 3150) || packet.delay < 650 ||
+        typeof packet.text !== "string" || !packet.text.trim() || packet.text.length > 460 ||
+        typeof packet.title !== "string" || packet.title.length > 90 ||
+        !within(packet.pace, 115) || packet.pace < 42 ||
+        !Array.isArray(packet.members) || packet.members.length < 2 || packet.members.length > 4) return false;
+    const members = packet.members;
+    return members.every(member => member && isId(member.id) && isId(member.ticket) && boundedHandle(member.name)) &&
+      new Set(members.map(member => member.id)).size === members.length &&
+      members[0].id === packet.from && members[0].ticket === packet.key &&
+      members.some(member => member.id === id && member.ticket === ticket);
+  }
+
+  function addCountdownRacer(offer) {
+    const { packet, startAt, grid } = race;
+    if (packet.members[0].id !== id || offer.mode !== packet.mode || offer.lethal !== packet.lethal) return;
+    const delay = Math.ceil(startAt - performance.now());
+    if (delay < 650) return;
+    const existing = packet.members.find(member => member.id === offer.id);
+    if (existing?.ticket === offer.ticket) return;
+    const members = packet.members.filter(member =>
+      member.id !== offer.id && !grid.find(player => player.id === member.id)?.left);
+    if (members.length >= 4) return;
+    members.push({ id: offer.id, ticket: offer.ticket, name: offer.name });
+    const updated = { ...packet, members, delay, revision: packet.revision + 1 };
+    broadcast(updated);
+    acceptStart(updated, startAt);
+  }
+
+  function receive(packet) {
+    if (!packet || packet.protocol !== protocol || !isId(packet.from) || packet.from === id) return;
+    if (packet.type === "withdraw" && isId(packet.ticket) &&
+        search?.candidates.get(packet.from)?.ticket === packet.ticket) {
+      search.candidates.delete(packet.from);
+      return;
+    }
+    if (packet.type === "offer" && validOffer(packet.offer, packet.from)) {
+      if (phase === "countdown") {
+        addCountdownRacer(packet.offer);
+        return;
+      }
+      if (phase !== "search" || packet.offer.mode !== search.offer.mode || packet.offer.lethal !== search.offer.lethal) return;
+      const prior = search.candidates.get(packet.from);
+      if (prior && prior.at > packet.offer.at) return;
+      if (search.candidates.size >= 24 && !prior) return;
+      search.candidates.set(packet.from, { ...packet.offer, seen: performance.now() });
+      if (!prior) broadcast({ type: "offer", offer: search.offer });
+      return;
+    }
+    if (packet.type === "start" && (phase === "search" || phase === "countdown") && validStart(packet)) {
+      if (phase === "search") acceptStart(packet);
+      else if (packet.key === race.key && packet.revision > race.packet.revision) acceptStart(packet, race.startAt);
+      return;
+    }
+    if (!race || packet.key !== race.key || race.ended) return;
+    const peer = race.grid.find(player => player.id === packet.from);
+    if (!peer || peer.bot || peer.done != null || peer.crashed) return;
+    if (packet.type === "leave") {
+      peer.left = true;
+      return;
+    }
+    const crash = packet.type === "crash" && race.lethal;
+    if ((phase === "countdown" && !crash) || (!crash && packet.type !== "progress") ||
+        !within(packet.count, race.text.length) ||
+        !within(packet.accuracy, 100) || !within(packet.elapsed, maxRaceMs) ||
+        !unit(packet.seq) || packet.seq <= peer.seq) return;
+    if (packet.count === race.text.length && packet.elapsed < 100) return;
+    peer.seq = packet.seq;
+    peer.left = false;
+    peer.count = packet.count;
+    peer.accuracy = packet.accuracy;
+    peer.wpm = wpm(packet.count, packet.elapsed);
+    if (crash) {
+      peer.crashed = true;
+      peer.left = true;
+    } else if (packet.count === race.text.length) peer.done = packet.elapsed;
+  }
+
+  channel?.addEventListener("message", event => receive(event.data));
+  socket?.addEventListener("message", event => {
+    if (typeof event.data !== "string" || event.data.length > 8000) return;
+    try { receive(JSON.parse(event.data)); } catch {}
+  });
+  socket?.addEventListener("open", () => {
+    if (search) broadcast({ type: "offer", offer: search.offer });
+  });
+
+  function rankGrid() {
+    const ordered = [...race.grid].sort((a, b) =>
+      (a.done ?? Infinity) - (b.done ?? Infinity) ||
+      Number(Boolean(a.left)) - Number(Boolean(b.left)) ||
+      b.count - a.count || a.id.localeCompare(b.id));
+    ordered.forEach((racer, i) => { racer.place = i + 1; });
+  }
+
+  function advanceBots(elapsed) {
+    for (const bot of race.grid) {
+      if (!bot.bot || bot.done != null) continue;
+      while (bot.count < race.text.length && bot.marks[bot.count + 1] <= elapsed) bot.count++;
+      if (bot.count === race.text.length) {
+        bot.done = Math.round(bot.marks.at(-1));
+        bot.accuracy = 96 + Number(bot.id.at(-1));
+      }
+      bot.wpm = wpm(bot.count, bot.done ?? elapsed);
+    }
+  }
+
+  function announceProgress(elapsed, force = false) {
+    if (performance.now() - lastProgress < 100 && !force) return;
+    lastProgress = performance.now();
+    const local = race.local;
+    broadcast({ type: local.crashed ? "crash" : "progress", key: race.key, count: local.count, elapsed,
+      accuracy: local.accuracy, seq: ++local.seq });
+  }
+
+  function paintRace(elapsed) {
+    const local = race.local;
+    if (local.done == null && !local.crashed) local.wpm = wpm(local.count, elapsed);
+    advanceBots(elapsed);
+    rankGrid();
+    race.grid.forEach((racer, i) => paintLane(i, racer));
+    $("race-clock").textContent = time(local.stoppedAt ?? local.done ?? elapsed);
+    $("race-wpm").textContent = local.wpm;
+    $("race-accuracy").textContent = local.accuracy + "%";
+    $("race-progress").textContent = Math.floor(100 * local.count / race.text.length) + "%";
+    $("race-position").textContent = local.crashed ? "DNF" : race.grid.some(racer => racer.count) ? ordinal(local.place) + " / 4" : "—";
+    if (local.done != null && local.savedPlace !== local.place) {
+      local.savedPlace = local.place;
+      $("race-result").textContent = ordinal(local.place) + " place";
+      saveResult(race, local);
+    }
+  }
+
+  function tick() {
+    const now = performance.now();
+    if (phase === "search") {
+      const elapsed = now - search.since;
+      const candidates = lobbyCandidates();
+      if (elapsed >= 1500 && candidates[0].id === id) launch(candidates);
+      else if (elapsed >= 2250) launch([search.offer]);
+      else {
+        if (now - search.sent >= 240) {
+          search.sent = now;
+          broadcast({ type: "offer", offer: search.offer });
+        }
+        paintLobby();
+      }
+      return;
+    }
+    if (!race || race.ended) return;
+    if (phase === "countdown") {
+      if (now < race.startAt) {
+        const left = Math.min(3, Math.ceil((race.startAt - now) / 1000));
+        setStatus("Race starts in " + left, left);
+        return;
+      }
+      setPhase("racing");
+      input.placeholder = "Type the passage here…";
+      setStatus("Go!", "go");
+      input.focus({ preventScroll: true });
+    }
+    if (now - lastPaint < 235) return;
+    lastPaint = now;
+    const elapsed = Math.min(maxRaceMs, Math.floor(now - race.startAt));
+    if (phase === "racing" && elapsed > 1500) setStatus("Race in progress", "go");
+    paintRace(elapsed);
+    if (phase === "racing" && race.local.seq > 0) announceProgress(elapsed);
+    if (elapsed >= maxRaceMs || race.grid.every(racer => racer.done != null || racer.left)) {
+      race.ended = true;
+      if (phase === "racing") {
+        setPhase("finished");
+        setStatus("Time is up");
+        $("race-result").textContent = "Time is up";
+        $("race-summary").textContent = "Start another race to try again.";
+        showPodium();
+      }
+    }
+  }
+
+  function sharedPrefix(a, b) {
+    let size = 0;
+    while (size < a.length && size < b.length && a[size] === b[size]) size++;
+    return size;
+  }
+
+  function paintText(count, invalid) {
+    for (let i = Math.min(count, renderedCount); i < Math.max(count, renderedCount); i++) {
+      spans[i].classList.toggle("is-ok", i < count);
+    }
+    if (count !== renderedCount || invalid !== renderedError) {
+      spans[renderedCount]?.classList.remove("is-cur", "is-bad");
+      spans[count]?.classList.add(invalid ? "is-bad" : "is-cur");
+      renderedCount = count;
+      renderedError = invalid;
+    }
+    const active = spans[count];
+    if (active && (active.offsetTop < passage.scrollTop ||
+        active.offsetTop + active.offsetHeight > passage.scrollTop + passage.clientHeight)) {
+      passage.scrollTop = Math.max(0, active.offsetTop - passage.clientHeight / 3);
+    }
+  }
+
+  function showPodium() {
+    $("race-podium").hidden = false;
+    $("race-result").focus();
+  }
+
+  function triggerLethalCrash(expected, typed, elapsed) {
+    const local = race.local;
+    local.crashed = true;
+    local.left = true;
+    local.stoppedAt = elapsed;
+    local.date = Date.now();
+    setPhase("finished");
+    setStatus("Eliminated");
+    $("race-result").textContent = "Car crashed — eliminated";
+    const describe = ch => ch === " " ? "Space" : ch === "\n" ? "Enter" : '"' + ch + '"';
+    $("race-summary").textContent = "Missed " + describe(expected) + " (typed " + describe(typed) + ") at " +
+      Math.floor(local.count * 100 / race.text.length) + "% · " + local.wpm + " WPM";
+    $("race-again-label").textContent = "Retry Lethal Race";
+    $("race-disable-lethal").hidden = false;
+    announceProgress(elapsed, true);
+    paintRace(elapsed);
+    saveResult(race, local);
+    showPodium();
+  }
+
+  function type(event) {
+    if (phase !== "racing" || event.isComposing) return;
+    const value = input.value;
+    const count = sharedPrefix(value, race.text);
+    const invalid = count < value.length;
+    const earliest = sharedPrefix(value, previousInput);
+    let tail = 0;
+    while (tail < value.length - earliest && tail < previousInput.length - earliest &&
+        value[value.length - 1 - tail] === previousInput[previousInput.length - 1 - tail]) tail++;
+    const end = race.lethal && invalid ? count + 1 : value.length - tail;
+    for (let i = earliest; i < end; i++) {
+      attempts++;
+      if (value[i] !== race.text[i]) mistakes++;
+    }
+    previousInput = value;
+    const elapsed = clamp(Math.round(performance.now() - race.startAt), 0, maxRaceMs);
+    const local = race.local;
+    local.count = count;
+    local.accuracy = attempts ? Math.round((attempts - mistakes) * 100 / attempts) : 100;
+    local.wpm = wpm(count, elapsed);
+    input.setAttribute("aria-invalid", String(invalid));
+    $("race-help").textContent = race.lethal ? "One mistake ends the race." :
+      invalid ? "Fix the highlighted character to continue." : "Fix typos before continuing. Use Enter for a new line.";
+    paintText(count, invalid);
+    if (race.lethal && invalid) {
+      input.value = value.slice(0, count + 1);
+      triggerLethalCrash(race.text[count], value[count], elapsed);
+    } else if (value === race.text) {
+      local.done = Math.max(100, elapsed);
+      local.date = Date.now();
+      setPhase("finished");
+      setStatus("Finished");
+      announceProgress(local.done, true);
+      $("race-summary").textContent = local.wpm + " WPM · " + local.accuracy + "% accuracy · " + time(local.done);
+      paintRace(elapsed);
+      showPodium();
+    } else {
+      announceProgress(elapsed);
+      paintRace(elapsed);
+    }
+  }
+
+  // Score typed input only. Native editing, selection, mobile keyboards, and IME still work.
+  input.addEventListener("input", type);
+  input.addEventListener("compositionend", type);
+  for (const event of ["paste", "drop"]) input.addEventListener(event, action => {
+    action.preventDefault();
+    if (phase === "racing") $("race-help").textContent = "Type the passage to record a race score.";
+  });
+  $("race-new").addEventListener("click", startMatch);
+  $("race-again").addEventListener("click", startMatch);
+  lethalToggle.addEventListener("click", () => {
+    setLethal(!lethalMode);
+    readyLobby();
+  });
+  $("race-disable-lethal").addEventListener("click", () => {
+    setLethal(false);
+    readyLobby();
+    $("race-new").focus();
+  });
+  for (const button of modeButtons) button.addEventListener("click", () => {
+    if (mode === button.dataset.raceMode) return;
+    mode = button.dataset.raceMode;
+    language.hidden = mode !== "code";
+    for (const choice of modeButtons) choice.setAttribute("aria-pressed", String(choice === button));
+    readyLobby();
+  });
+  language.addEventListener("change", readyLobby);
+  for (const button of scoreButtons) button.addEventListener("click", () => {
+    scoreView = button.dataset.raceScores;
+    for (const choice of scoreButtons) choice.setAttribute("aria-pressed", String(choice === button));
+    showScores();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
+    if (event.key === "Escape" && phase !== "idle") {
+      event.preventDefault();
+      readyLobby();
+      $("race-new").focus();
+    } else if (event.key === "Enter" && (phase === "idle" || phase === "finished") &&
+        !event.target.closest("button, a, input, select, textarea")) {
+      event.preventDefault();
+      startMatch();
+    }
+  });
+  document.querySelector(".theme-switch").addEventListener("change", event => {
+    applyTheme(event.target.value);
+    write("typero.theme", event.target.value);
+  });
+  window.addEventListener("storage", event => {
+    if (event.key === "typero.theme") applyTheme(event.newValue);
+    if (event.key === historyKey || event.key === "typero.username") showScores();
+    if (event.key === "typero.username") $("race-handle").textContent = "@" + username();
+  });
+  window.addEventListener("pagehide", leaveRace);
+  window.addEventListener("pageshow", event => { if (event.persisted) readyLobby(); });
+  $("race-handle").textContent = "@" + username();
+  applyTheme(document.documentElement.dataset.theme);
+  showScores();
+  setLethal(false);
+  readyLobby();
+  setInterval(tick, 90);
+})();

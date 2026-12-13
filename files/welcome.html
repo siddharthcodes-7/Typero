@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Typero — Enter Your Username</title>
+  <link rel="icon" href="./assets/logo/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/logo/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="./assets/logo/favicon-16.png">
+  <link rel="apple-touch-icon" href="./assets/logo/apple-touch-icon.png">
+
+  <!-- Skip onboarding gate on returning visits unless explicitly editing (?edit=1) -->
+  <script>
+    function getNextUrl() {
+      var next = new URLSearchParams(window.location.search).get("next");
+      if (next === "hand-gesture.html" || next === "./hand-gesture.html") return "./hand-gesture.html";
+      if (next === "race-vs.html" || next === "./race-vs.html") return "./race-vs.html";
+      return "./index.html";
+    }
+
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var existingUser = (localStorage.getItem("typero.username") || "").trim();
+      if (existingUser && params.get("edit") !== "1") {
+        window.location.replace(getNextUrl());
+      }
+    } catch (e) {}
+  </script>
+
+  <!-- Google Fonts: JetBrains Mono (CORS-friendly preconnect for WebGL DOM capture) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ==========================================================================
+       1. RESET & PHOSPHOR TERMINAL DESIGN TOKENS
+       ========================================================================== */
+    :root {
+      --bg: #030805;
+      --ink-a: #2dff7e;
+      --ink-b: #b9ffd4;
+      --ink-dim: rgba(185, 255, 212, 0.58);
+      --ink-faint: rgba(45, 255, 126, 0.22);
+      --danger: #ff4d6d;
+      --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink-b);
+      font-family: var(--font-mono);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* ==========================================================================
+       2. LIQUID GLASS ROOT & FULL-SCREEN HALFTONE HANDS CANVAS
+       ========================================================================== */
+    #glass-root {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    /* Direct child #1 of #glass-root: dynamic Phosphor HalftoneHands canvas */
+    #halftone-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* ==========================================================================
+       3. DIRECT CHILD #2 OF #glass-root: LIQUID GLASS USERNAME CARD
+       ========================================================================== */
+    .liquid-login-card {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: min(410px, calc(100vw - 32px));
+      padding: 32px 30px 28px;
+      border-radius: 40px;
+      z-index: 3;
+      border: 1px solid rgba(185, 255, 212, 0.16);
+      transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    /* Frosted Glass CSS fallback: active before WebGL init and kept if WebGL fails */
+    .liquid-login-card.glass-fallback {
+      background: rgba(12, 26, 17, 0.28);
+      backdrop-filter: blur(18px) saturate(145%);
+      -webkit-backdrop-filter: blur(18px) saturate(145%);
+      border: 1px solid rgba(185, 255, 212, 0.24);
+      border-radius: 40px;
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.55),
+        inset 0 1px 1px rgba(255, 255, 255, 0.28);
+    }
+
+    .liquid-login-card.is-error {
+      border-color: rgba(255, 77, 109, 0.65);
+      box-shadow: 0 0 28px rgba(255, 77, 109, 0.22);
+      animation: cardShake 0.44s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    .liquid-login-card.is-granted {
+      border-color: rgba(45, 255, 126, 0.42);
+    }
+
+    @keyframes cardShake {
+      0%, 100% { transform: translate(-50%, -50%) translateX(0); }
+      18%      { transform: translate(-50%, -50%) translateX(-9px); }
+      36%      { transform: translate(-50%, -50%) translateX(8px); }
+      54%      { transform: translate(-50%, -50%) translateX(-6px); }
+      72%      { transform: translate(-50%, -50%) translateX(4px); }
+      88%      { transform: translate(-50%, -50%) translateX(-2px); }
+    }
+
+    /* Inner wrapper sits above the WebGL <canvas> injected by LiquidGlass */
+    .login-inner {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ==========================================================================
+       4. HEADER & STATUS DOT
+       ========================================================================== */
+    .terminal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ink-a);
+      box-shadow: 0 0 10px var(--ink-a), 0 0 20px rgba(45, 255, 126, 0.5);
+      flex-shrink: 0;
+      animation: pulseDot 2.2s ease-in-out infinite;
+    }
+
+    .liquid-login-card.is-error .status-dot {
+      background: var(--danger);
+      box-shadow: 0 0 10px var(--danger), 0 0 20px rgba(255, 77, 109, 0.55);
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%      { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .header-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      color: var(--ink-b);
+      text-shadow: 0 0 12px rgba(45, 255, 126, 0.45), 0 1px 4px rgba(0, 0, 0, 0.85);
+      white-space: nowrap;
+    }
+
+    .header-node {
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      color: var(--ink-dim);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    }
+
+    /* ==========================================================================
+       5. SINGLE USERNAME INPUT FIELD
+       ========================================================================== */
+    .login-form {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .pass-field-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 54px;
+      padding: 0 10px 0 16px;
+      border-radius: 999px;
+      background: rgba(3, 12, 7, 0.52);
+      border: 1px solid rgba(45, 255, 126, 0.28);
+      box-shadow:
+        inset 0 2px 8px rgba(0, 0, 0, 0.55),
+        0 0 0 0 rgba(45, 255, 126, 0);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+    }
+
+    .pass-field-wrap:focus-within {
+      background: rgba(3, 14, 8, 0.68);
+      border-color: rgba(45, 255, 126, 0.72);
+      box-shadow:
+        inset 0 2px 8px rgba(0, 0, 0, 0.55),
+        0 0 18px rgba(45, 255, 126, 0.2);
+    }
+
+    .liquid-login-card.is-error .pass-field-wrap {
+      border-color: rgba(255, 77, 109, 0.78);
+      box-shadow:
+        inset 0 2px 8px rgba(0, 0, 0, 0.55),
+        0 0 18px rgba(255, 77, 109, 0.24);
+    }
+
+    .prompt-prefix {
+      color: var(--ink-a);
+      font-size: 16px;
+      font-weight: 700;
+      user-select: none;
+      text-shadow: 0 0 10px rgba(45, 255, 126, 0.7);
+      flex-shrink: 0;
+    }
+
+    #username-input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--ink-b);
+      caret-color: var(--ink-a);
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-shadow: 0 0 8px rgba(45, 255, 126, 0.35);
+    }
+
+    #username-input::placeholder {
+      color: rgba(185, 255, 212, 0.38);
+      letter-spacing: 0.14em;
+      font-size: 12.5px;
+    }
+
+    .field-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .submit-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(45, 255, 126, 0.45);
+      background: rgba(45, 255, 126, 0.16);
+      color: var(--ink-b);
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-shadow: 0 0 8px rgba(45, 255, 126, 0.65);
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+    }
+
+    .submit-btn:hover {
+      background: rgba(45, 255, 126, 0.28);
+      border-color: var(--ink-a);
+      box-shadow: 0 0 14px rgba(45, 255, 126, 0.35);
+    }
+
+    .submit-btn:focus-visible {
+      outline: 2px solid var(--ink-a);
+      outline-offset: 2px;
+    }
+
+    .submit-btn:active {
+      transform: scale(0.93);
+    }
+
+    /* Single-line terminal status message */
+    .status-line {
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      color: var(--ink-dim);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+      min-height: 16px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: color 0.25s ease;
+    }
+
+    .status-line.error {
+      color: var(--danger);
+      text-shadow: 0 0 10px rgba(255, 77, 109, 0.55), 0 1px 4px rgba(0, 0, 0, 0.9);
+    }
+
+    .status-line.success {
+      color: var(--ink-a);
+      text-shadow: 0 0 12px rgba(45, 255, 126, 0.65), 0 1px 4px rgba(0, 0, 0, 0.9);
+    }
+
+    /* ==========================================================================
+       6. MOBILE & REDUCED MOTION
+       ========================================================================== */
+    @media (max-width: 480px) {
+      .liquid-login-card {
+        padding: 26px 22px 24px;
+      }
+
+      .header-title {
+        font-size: 11px;
+        letter-spacing: 0.12em;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .liquid-login-card.is-error {
+        animation: none;
+      }
+      .status-dot {
+        animation: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Single LiquidGlass Root: Direct children are ONLY the dynamic canvas and the card -->
+  <div id="glass-root">
+    <!-- Background: Exact HalftoneHands Engine locked permanently to Phosphor theme -->
+    <canvas id="halftone-bg" data-dynamic aria-hidden="true"></canvas>
+
+    <!-- Foreground: Real WebGL Frosted Liquid Glass Username Card -->
+    <div id="glass-login" class="liquid-login-card glass-fallback" role="main" aria-label="Typero Username Onboarding">
+      <div class="login-inner">
+        <!-- Minimal Header -->
+        <div class="terminal-header">
+          <div class="header-left">
+            <img src="./assets/logo/mark-white.svg" alt="" width="22" height="22">
+            <span class="header-title">TYPERO // ACCESS</span>
+          </div>
+          <span class="header-node">TYPERO-01</span>
+        </div>
+
+        <!-- Single-Field Username Gate -->
+        <form id="login-view" class="login-form" autocomplete="off" novalidate>
+          <div class="pass-field-wrap">
+            <span class="prompt-prefix" aria-hidden="true">&gt;</span>
+            <input
+              type="text"
+              id="username-input"
+              placeholder="ENTER YOUR USERNAME"
+              maxlength="24"
+              autocomplete="nickname"
+              spellcheck="false"
+              aria-label="Username"
+              autofocus
+            />
+            <div class="field-actions">
+              <button
+                type="submit"
+                id="submit-user"
+                class="submit-btn"
+                aria-label="Submit username"
+                title="Enter Typero"
+              >
+                &#8629;
+              </button>
+            </div>
+          </div>
+
+          <div id="status-line" class="status-line" role="status" aria-live="polite">
+            AWAITING USERNAME...
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MAIN MODULE: PHOSPHOR HALFTONE HANDS ENGINE + LIQUID GLASS + USERNAME GATE
+       ======================================================================== -->
+  <script type="module">
+    /* ========================================================================
+       1. EXACT HALFTONE HANDS ENGINE — LOCKED TO PHOSPHOR THEME ONLY
+       ======================================================================== */
+    const SHEET_URL =
+      "https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261030_025250_100df7b8-31fd-4614-aa4a-c1b7d5b6b273.png&w=1600&q=85";
+
+    const SHEET_CROPS = [
+      [0, 0.06, 0.47, 0.4],
+      [0.53, 0.06, 0.47, 0.4],
+      [0, 0.55, 0.47, 0.4],
+      [0.53, 0.55, 0.47, 0.4],
+    ];
+
+    const TAU = Math.PI * 2;
+    const TILE_PX = 560;
+    const SUB_X = 2;
+    const SUB_Y = 3;
+    const INTRO_SECONDS = 1.8;
+
+    const PHOSPHOR = {
+      bg: "#030805",
+      inkA: "#2dff7e",
+      inkB: "#b9ffd4",
+      glow: 9,
+      vignette: 0.6,
+      scan: 0.4,
+      dark: true,
+    };
+
+    const P = {
+      hands: { width: 56, centerY: 50, bleed: 4.5, gap: 9 },
+      dots: {
+        shape: "circle",
+        density: 190,
+        rowGap: 1.9,
+        size: 94,
+        levels: 6,
+        minDot: 30,
+        threshold: 14,
+        softness: 44,
+        contrast: 1.15,
+        detail: 0.9,
+      },
+      motion: {
+        loop: 20,
+        speed: 1,
+        drift: 100,
+        breathe: 100,
+        roll: 100,
+        morph: true,
+        glitch: true,
+        shimmer: 100,
+        intro: true,
+      },
+      lens: { enabled: true, radius: 130, swell: 40, push: 6, reveal: 25 },
+    };
+
+    const ease = (a, b, x) => {
+      const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    const gate = (t, on, off, d) => ease(on, on + d, t) * (1 - ease(off, off + d, t));
+    const noise = (a, b) => {
+      const v = Math.sin(a * 91.373 + b * 263.917) * 47453.531;
+      return v - Math.floor(v);
+    };
+
+    function fetchImage(src, cors) {
+      return new Promise((res) => {
+        const img = new Image();
+        if (cors) img.crossOrigin = "anonymous";
+        img.decoding = "async";
+        img.onload = () => res(img);
+        img.onerror = () => res(null);
+        img.src = src;
+      });
+    }
+
+    async function loadImage(src) {
+      return await fetchImage(src, true);
+    }
+
+    function createFallbackHandsSheet() {
+      const c = document.createElement("canvas");
+      c.width = 1600;
+      c.height = 900;
+      const g = c.getContext("2d");
+      g.fillStyle = "#ffffff";
+      g.fillRect(0, 0, c.width, c.height);
+
+      const drawHandSilhouette = (ox, oy, w, h, isRight, poseB) => {
+        g.save();
+        g.translate(ox + (isRight ? w : 0), oy + h * 0.5);
+        if (isRight) g.scale(-1, 1);
+
+        const palmGrad = g.createLinearGradient(0, 0, w * 0.85, 0);
+        palmGrad.addColorStop(0, "#101010");
+        palmGrad.addColorStop(0.65, "#242424");
+        palmGrad.addColorStop(1, "#555555");
+        g.fillStyle = palmGrad;
+
+        g.beginPath();
+        g.roundRect(-w * 0.05, -h * 0.16, w * 0.56, h * 0.32, h * 0.12);
+        g.fill();
+
+        const fingers = [
+          { y: -0.17, len: 0.36, thick: 0.055, ang: poseB ? -0.22 : -0.14 },
+          { y: -0.08, len: 0.44, thick: 0.058, ang: poseB ? -0.06 : -0.03 },
+          { y: 0.01,  len: 0.46, thick: 0.058, ang: poseB ? 0.03 : 0.01 },
+          { y: 0.10,  len: 0.40, thick: 0.054, ang: poseB ? 0.11 : 0.06 },
+          { y: 0.19,  len: 0.28, thick: 0.056, ang: poseB ? 0.36 : 0.28 },
+        ];
+        for (const f of fingers) {
+          g.save();
+          g.translate(w * 0.46, h * f.y);
+          g.rotate(f.ang);
+          g.beginPath();
+          g.roundRect(0, -h * f.thick * 0.5, w * f.len, h * f.thick, h * f.thick * 0.5);
+          g.fill();
+          g.restore();
+        }
+        g.restore();
+      };
+
+      SHEET_CROPS.forEach(([fx, fy, fw, fh], idx) => {
+        drawHandSilhouette(
+          fx * c.width,
+          fy * c.height,
+          fw * c.width,
+          fh * c.height,
+          idx % 2 === 1,
+          idx >= 2
+        );
+      });
+      return c;
+    }
+
+    function cutTile(img, crop) {
+      const nw = img.naturalWidth || img.width;
+      const nh = img.naturalHeight || img.height;
+      if (!nw || !nh) return null;
+      const [fx, fy, fw, fh] = crop || [0, 0, 1, 1];
+      const cw = nw * fw;
+      const ch = nh * fh;
+      const c = document.createElement("canvas");
+      c.width = TILE_PX;
+      c.height = Math.max(1, Math.round((TILE_PX * ch) / cw));
+      const x = c.getContext("2d");
+      if (!x) return null;
+      x.imageSmoothingEnabled = true;
+      x.imageSmoothingQuality = "high";
+      x.fillStyle = "#ffffff";
+      x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(img, fx * nw, fy * nh, cw, ch, 0, 0, c.width, c.height);
+      return c;
+    }
+
+    function isTainted(tile) {
+      if (!tile) return false;
+      try {
+        tile.getContext("2d").getImageData(0, 0, 1, 1);
+        return false;
+      } catch {
+        return true;
+      }
+    }
+
+    function placeHand(g, tile, side, a, W, H, sx, sy, ox) {
+      if (!tile) return;
+      const left = side === 0;
+      const ph = left ? 0 : Math.PI;
+      const portrait = H > W * 1.02;
+      const hw = W * (P.hands.width / 100) * (portrait ? 1.245 : 1);
+      const hh = (hw * tile.height) / tile.width;
+      const cy = (H * P.hands.centerY) / 100;
+      const m = P.motion;
+      const reach =
+        (0.035 * Math.sin(a + ph) + 0.012 * Math.sin(2 * a + 1.3 + ph)) *
+        W *
+        (m.drift / 100);
+      const swell = 1 + 0.07 * (m.breathe / 100) * Math.sin(a + 0.9 + ph);
+      const tilt = (left ? 1 : -1) * 0.045 * (m.roll / 100) * Math.sin(a + 2.1 + ph);
+      const bleed = (W * P.hands.bleed) / 100;
+      const x = left ? reach - bleed : W - hw + bleed - reach;
+      const pivot = left ? 0 : W;
+
+      g.setTransform(sx, 0, 0, sy, ox, 0);
+      g.translate(pivot, cy);
+      g.rotate(tilt);
+      g.scale(swell, swell);
+      g.translate(-pivot, -cy);
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = "high";
+      g.drawImage(tile, x, cy - hh / 2, hw, hh);
+    }
+
+    function startHalftoneEngine(canvas, root) {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      const e = {
+        W: 0,
+        H: 0,
+        dpr: 1,
+        step: 5,
+        rowStep: 10,
+        cols: 0,
+        rows: 0,
+        seeds: new Float32Array(0),
+        inkA: new Float32Array(0),
+        inkB: new Float32Array(0),
+        field: null,
+        fctx: null,
+        tiles: null,
+        tainted: false,
+        pattern: null,
+        scanPattern: null,
+        inkGrad: null,
+        vignetteGrad: null,
+        reduce: false,
+        pointer: { x: 0, y: 0, inside: false },
+        lensAmt: 0,
+        lensX: 0,
+        lensY: 0,
+        introT: 0,
+      };
+
+      function buildScanPattern() {
+        const sc = document.createElement("canvas");
+        sc.width = 1;
+        sc.height = 3;
+        const sctx = sc.getContext("2d");
+        sctx.fillStyle = `rgba(0, 0, 0, ${(0.32 * PHOSPHOR.scan).toFixed(3)})`;
+        sctx.fillRect(0, 0, 1, 1);
+        e.scanPattern = ctx.createPattern(sc, "repeat");
+      }
+
+      function relayout() {
+        const W = root.clientWidth || window.innerWidth;
+        const H = root.clientHeight || window.innerHeight;
+        if (!W || !H) return;
+
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        if (W === e.W && H === e.H && dpr === e.dpr && e.field) return;
+
+        e.W = W;
+        e.H = H;
+        e.dpr = dpr;
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+
+        const step = Math.max(3, W / Math.max(40, P.dots.density));
+        const rowStep = step * Math.max(1, P.dots.rowGap);
+        e.step = step;
+        e.rowStep = rowStep;
+
+        const cols = Math.ceil(W / step);
+        const rows = Math.ceil(H / rowStep);
+
+        if (cols !== e.cols || rows !== e.rows || !e.field) {
+          e.cols = cols;
+          e.rows = rows;
+          if (!e.field) e.field = document.createElement("canvas");
+          e.field.width = cols * 2 * SUB_X;
+          e.field.height = rows * SUB_Y;
+          e.fctx = e.field.getContext("2d", { willReadFrequently: true });
+
+          const s = new Float32Array(cols * rows);
+          for (let j = 0; j < rows; j++) {
+            const rowBias = noise(j * 3.7, 5.3);
+            for (let i = 0; i < cols; i++) {
+              s[j * cols + i] = 0.55 * noise(i, j) + 0.45 * rowBias;
+            }
+          }
+          e.seeds = s;
+          e.inkA = new Float32Array(cols * rows);
+          e.inkB = new Float32Array(cols * rows);
+        }
+
+        const g = ctx.createLinearGradient(W * 0.08, 0, W * 0.92, 0);
+        g.addColorStop(0, PHOSPHOR.inkA);
+        g.addColorStop(1, PHOSPHOR.inkB);
+        e.inkGrad = g;
+
+        const maxR = Math.hypot(W * 0.6, H * 0.55);
+        const vg = ctx.createRadialGradient(W * 0.5, H * 0.5, maxR * 0.46, W * 0.5, H * 0.5, maxR);
+        vg.addColorStop(0, "rgba(0, 0, 0, 0)");
+        vg.addColorStop(1, `rgba(0, 0, 0, ${(0.85 * PHOSPHOR.vignette).toFixed(3)})`);
+        e.vignetteGrad = vg;
+
+        e.pattern = null;
+        if (!e.scanPattern) buildScanPattern();
+      }
+
+      function ensureRawPattern() {
+        if (e.pattern) return e.pattern;
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(e.step * e.dpr));
+        c.height = Math.max(1, Math.round(e.rowStep * e.dpr));
+        const x = c.getContext("2d");
+        x.fillStyle = "#000";
+        x.beginPath();
+        x.arc(
+          c.width / 2,
+          c.height / 2,
+          Math.min(c.width / 2, (e.step * e.dpr * P.dots.size) / 200),
+          0,
+          TAU
+        );
+        x.fill();
+        e.pattern = ctx.createPattern(c, "repeat");
+        return e.pattern;
+      }
+
+      function paintPostOverlays() {
+        ctx.setTransform(e.dpr, 0, 0, e.dpr, 0, 0);
+        ctx.shadowBlur = 0;
+        ctx.shadowColor = "transparent";
+
+        if (e.scanPattern) {
+          ctx.fillStyle = e.scanPattern;
+          ctx.fillRect(0, 0, e.W, e.H);
+        }
+        if (e.vignetteGrad) {
+          ctx.fillStyle = e.vignetteGrad;
+          ctx.fillRect(0, 0, e.W, e.H);
+        }
+      }
+
+      function paintRaw(a) {
+        const off = document.createElement("canvas");
+        off.width = canvas.width;
+        off.height = canvas.height;
+        const octx = off.getContext("2d");
+        for (let side = 0; side < 2; side++) {
+          placeHand(octx, e.tiles[side], side, a, e.W, e.H, e.dpr, e.dpr, 0);
+        }
+        const pat = ensureRawPattern();
+        if (pat) {
+          octx.setTransform(1, 0, 0, 1, 0, 0);
+          octx.globalCompositeOperation = "destination-in";
+          octx.fillStyle = pat;
+          octx.fillRect(0, 0, off.width, off.height);
+        }
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = PHOSPHOR.bg;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.globalCompositeOperation = "screen";
+        ctx.drawImage(off, 0, 0);
+        ctx.globalCompositeOperation = "source-over";
+        paintPostOverlays();
+      }
+
+      function sampleInk(px) {
+        const { cols, rows, inkA, inkB } = e;
+        const FW = cols * 2 * SUB_X;
+        const norm = 1 / (255 * SUB_X * SUB_Y);
+        for (let j = 0; j < rows; j++) {
+          const y0 = j * SUB_Y;
+          for (let i = 0; i < cols; i++) {
+            let sa = 0;
+            let sb = 0;
+            const xa = i * SUB_X;
+            const xb = (cols + i) * SUB_X;
+            for (let yy = 0; yy < SUB_Y; yy++) {
+              const rowOff = (y0 + yy) * FW;
+              for (let xx = 0; xx < SUB_X; xx++) {
+                sa += px[(rowOff + xa + xx) * 4];
+                sb += px[(rowOff + xb + xx) * 4];
+              }
+            }
+            const k = j * cols + i;
+            inkA[k] = 1 - sa * norm;
+            inkB[k] = 1 - sb * norm;
+          }
+        }
+      }
+
+      function paint(t, still, dt) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.shadowBlur = 0;
+        ctx.shadowColor = "transparent";
+        ctx.fillStyle = PHOSPHOR.bg;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        if (!e.tiles || !e.W || !e.fctx) {
+          paintPostOverlays();
+          return;
+        }
+
+        const { W, H, cols, rows, step, rowStep, dpr, seeds, inkA, inkB } = e;
+        const L = Math.max(1, P.motion.loop);
+        const a = still ? 0 : (TAU * t) / L;
+
+        if (e.tainted) {
+          paintRaw(a);
+          return;
+        }
+
+        const f = e.fctx;
+        const FW = cols * 2 * SUB_X;
+        const FH = rows * SUB_Y;
+        f.setTransform(1, 0, 0, 1, 0, 0);
+        f.fillStyle = "#ffffff";
+        f.fillRect(0, 0, FW, FH);
+
+        for (let pose = 0; pose < 2; pose++) {
+          f.save();
+          f.beginPath();
+          f.rect(pose * cols * SUB_X, 0, cols * SUB_X, FH);
+          f.clip();
+          for (let side = 0; side < 2; side++) {
+            placeHand(
+              f,
+              e.tiles[pose * 2 + side],
+              side,
+              a,
+              W,
+              H,
+              (cols * SUB_X) / W,
+              FH / H,
+              pose * cols * SUB_X
+            );
+          }
+          f.restore();
+        }
+
+        let px;
+        try {
+          px = f.getImageData(0, 0, FW, FH).data;
+        } catch {
+          e.tainted = true;
+          paintRaw(a);
+          return;
+        }
+
+        sampleInk(px);
+
+        const D = P.dots;
+        const morph = !still && P.motion.morph;
+        const mixRight = morph ? gate(t, 0.12 * L, 0.52 * L, 0.08 * L) : 0;
+        const mixLeft = morph ? gate(t, 0.31 * L, 0.73 * L, 0.08 * L) : 0;
+        const glitch = !still && P.motion.glitch;
+        const shim = still ? 0 : (P.motion.shimmer / 100) * 0.12;
+        const shimFreq = (Math.max(1, Math.round((3.2 * L) / TAU)) * TAU) / L;
+        const tick = Math.floor(t * 7);
+
+        const lift = D.threshold / 100;
+        const span = Math.max(0.05, D.softness / 100);
+        const gamma = 1 / Math.max(0.3, D.contrast);
+        const detail = Math.max(0, D.detail);
+        const levels = Math.max(2, Math.round(D.levels));
+        const minDot = Math.min(1, Math.max(0.05, D.minDot / 100));
+        const gapOut = P.hands.gap / 100;
+        const gapIn = gapOut * 0.32;
+        const R = (step * D.size) / 200;
+
+        const Ls = P.lens;
+        const lensOn = !still && Ls.enabled;
+        const target = lensOn && e.pointer.inside ? 1 : 0;
+        const k = 1 - Math.exp(-dt * 7);
+        e.lensAmt += (target - e.lensAmt) * k;
+        if (e.pointer.inside) {
+          e.lensX += (e.pointer.x - e.lensX) * Math.min(1, k * 2.2);
+          e.lensY += (e.pointer.y - e.lensY) * Math.min(1, k * 2.2);
+        }
+        const lensAmt = lensOn ? e.lensAmt : 0;
+        const lensR = Math.max(20, Ls.radius);
+        const lensR2 = lensR * lensR;
+        const swell = Ls.swell / 100;
+        const push = Ls.push;
+        const reveal = Ls.reveal / 100;
+        const lx = e.lensX;
+        const ly = e.lensY;
+
+        if (!still && P.motion.intro) e.introT += dt;
+        const intro = still || !P.motion.intro ? 2 : e.introT / INTRO_SECONDS;
+
+        const path = new Path2D();
+        const half = cols / 2;
+        const lastC = cols - 1;
+        const lastR = rows - 1;
+
+        for (let j = 0; j < rows; j++) {
+          let shift = 0;
+          if (glitch && noise(j, tick) > 0.965) {
+            shift = Math.round((noise(tick + 0.5, j) - 0.5) * 8);
+          }
+          const yc = (j + 0.5) * rowStep;
+          const up = (j > 0 ? j - 1 : 0) * cols;
+          const dn = (j < lastR ? j + 1 : lastR) * cols;
+          const me = j * cols;
+          const dyL = yc - ly;
+
+          for (let i = 0; i < cols; i++) {
+            let si = i - shift;
+            if (si < 0) si = 0;
+            else if (si > lastC) si = lastC;
+
+            const seed = seeds[me + i];
+            const m = i < half ? mixLeft : mixRight;
+            const ink = seed < m ? inkB : inkA;
+            const c0 = ink[me + si];
+
+            const nb =
+              (ink[me + (si > 0 ? si - 1 : 0)] +
+                ink[me + (si < lastC ? si + 1 : lastC)] +
+                ink[up + si] +
+                ink[dn + si]) *
+              0.25;
+            let tone = c0 + detail * (c0 - nb);
+
+            const x0 = (i + 0.5) * step;
+            let lensF = 0;
+            let dxL = 0;
+
+            if (lensAmt > 0.002) {
+              dxL = x0 - lx;
+              const d2 = dxL * dxL + dyL * dyL;
+              if (d2 < lensR2) {
+                const q = 1 - Math.sqrt(d2) / lensR;
+                lensF = q * q * (3 - 2 * q) * lensAmt;
+                tone += reveal * lensF * Math.min(1, c0 * 4);
+              }
+            }
+
+            let v = (tone - lift) / span;
+            if (v <= 0) continue;
+            if (v > 1) v = 1;
+            v = Math.pow(v, gamma);
+
+            if (m > 0.001 && m < 0.999) {
+              const d = Math.abs(seed - m);
+              if (d < 0.12) {
+                v *= d / 0.12;
+                if (noise(i + tick, j) <= 0.4) v *= 0.3;
+              }
+            }
+
+            if (shim) v *= 1 - shim + shim * Math.sin(t * shimFreq + seed * 40);
+            if (gapOut > 0) v *= ease(gapIn, gapOut, Math.abs(x0 / W - 0.5));
+            if (intro < 1.6) v *= ease(seed * 0.75, seed * 0.75 + 0.3, intro);
+
+            const q = Math.round(v * levels);
+            if (q <= 0) continue;
+
+            let r = R * Math.max(minDot, q / levels);
+            let x = x0;
+            let y = yc;
+
+            if (lensF > 0) {
+              r *= 1 + swell * lensF;
+              const len = Math.hypot(dxL, dyL) || 1;
+              x += (dxL / len) * push * lensF;
+              y += (dyL / len) * push * lensF;
+            }
+
+            path.moveTo(x + r, y);
+            path.arc(x, y, r, 0, TAU);
+          }
+        }
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.shadowColor = "rgba(45, 255, 126, 0.55)";
+        ctx.shadowBlur = PHOSPHOR.glow;
+        ctx.fillStyle = e.inkGrad || PHOSPHOR.inkA;
+        ctx.fill(path);
+
+        paintPostOverlays();
+      }
+
+      const mq = window.matchMedia
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+      e.reduce = !!mq?.matches;
+
+      let raf = 0;
+      let last = 0;
+      let clock = 0;
+      let tabVisible = !document.hidden;
+
+      function permit() {
+        return tabVisible && !e.reduce;
+      }
+
+      function frame(now) {
+        raf = 0;
+        if (!permit()) return;
+        const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+        last = now;
+        const L = Math.max(1, P.motion.loop);
+        clock = (clock + dt * Math.max(0, P.motion.speed)) % L;
+        paint(clock, false, dt);
+        raf = requestAnimationFrame(frame);
+      }
+
+      function wake() {
+        if (raf || !permit()) return;
+        last = 0;
+        raf = requestAnimationFrame(frame);
+      }
+
+      function park() {
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+        last = 0;
+      }
+
+      function kick() {
+        if (e.reduce) paint(0, true, 0);
+        else wake();
+      }
+
+      relayout();
+
+      window.addEventListener("resize", () => {
+        relayout();
+        if (e.reduce) paint(0, true, 0);
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        tabVisible = !document.hidden;
+        if (tabVisible) wake();
+        else park();
+      });
+
+      mq?.addEventListener?.("change", () => {
+        e.reduce = !!mq.matches;
+        if (e.reduce) {
+          park();
+          paint(0, true, 0);
+        } else {
+          wake();
+        }
+      });
+
+      window.addEventListener(
+        "pointermove",
+        (ev) => {
+          const r = root.getBoundingClientRect();
+          const s = r.width ? e.W / r.width : 1;
+          const x = (ev.clientX - r.left) * s;
+          const y = (ev.clientY - r.top) * s;
+          if (!e.pointer.inside && e.lensAmt < 0.02) {
+            e.lensX = x;
+            e.lensY = y;
+          }
+          e.pointer.x = x;
+          e.pointer.y = y;
+          e.pointer.inside = true;
+        },
+        { passive: true }
+      );
+
+      window.addEventListener("pointerleave", () => {
+        e.pointer.inside = false;
+      });
+
+      loadImage(SHEET_URL).then((img) => {
+        const source = img || createFallbackHandsSheet();
+        const tiles = SHEET_CROPS.map((crop) => cutTile(source, crop));
+        e.tiles = tiles;
+        e.tainted = isTainted(tiles.find(Boolean) || null);
+        e.introT = 0;
+        kick();
+      });
+
+      kick();
+    }
+
+    /* ========================================================================
+       2. INITIALIZE HALFTONE BACKGROUND + WEBGL FROSTED LIQUID GLASS
+       ======================================================================== */
+    const rootEl = document.getElementById("glass-root");
+    const bgCanvas = document.getElementById("halftone-bg");
+    const loginCard = document.getElementById("glass-login");
+
+    startHalftoneEngine(bgCanvas, rootEl);
+
+    async function initLiquidGlass() {
+      try {
+        loginCard.dataset.config = JSON.stringify({
+          floating: false,
+          cornerRadius: 40,
+          blurAmount: 0.5,
+        });
+
+        if (document.fonts && document.fonts.ready) {
+          await document.fonts.ready;
+        }
+
+        const { LiquidGlass } = await import(
+          "https://cdn.jsdelivr.net/npm/@ybouane/liquidglass/dist/index.js"
+        );
+
+        await LiquidGlass.init({
+          root: rootEl,
+          glassElements: [loginCard],
+        });
+
+        loginCard.classList.remove("glass-fallback");
+      } catch (err) {
+        console.warn("LiquidGlass WebGL unavailable, keeping Frosted CSS fallback:", err);
+        loginCard.classList.add("glass-fallback");
+      }
+    }
+
+    initLiquidGlass();
+
+    /* ========================================================================
+       3. USERNAME VALIDATION & TYPERO ONBOARDING FLOW
+       ======================================================================== */
+    const USERNAME_KEY = "typero.username";
+    const VALID_HANDLE = /^[a-zA-Z0-9._-]{2,24}$/;
+
+    const loginForm = document.getElementById("login-view");
+    const usernameInput = document.getElementById("username-input");
+    const statusLine = document.getElementById("status-line");
+
+    let isSubmitting = false;
+
+    function sanitizeHandle(raw) {
+      return raw.trim().replace(/^@+/, "");
+    }
+
+    function setStatus(text, mode = "") {
+      statusLine.textContent = text;
+      statusLine.className = "status-line" + (mode ? " " + mode : "");
+    }
+
+    function triggerError(message) {
+      loginCard.classList.remove("is-error");
+      void loginCard.offsetWidth;
+      loginCard.classList.add("is-error");
+      setStatus(message, "error");
+      usernameInput.focus();
+      setTimeout(() => {
+        loginCard.classList.remove("is-error");
+      }, 520);
+    }
+
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get("edit") === "1") {
+        const savedHandle = (localStorage.getItem(USERNAME_KEY) || "").trim();
+        if (savedHandle) usernameInput.value = savedHandle;
+      }
+    } catch (_) {}
+
+    loginForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (isSubmitting) return;
+
+      const handle = sanitizeHandle(usernameInput.value);
+      if (!VALID_HANDLE.test(handle)) {
+        triggerError("INVALID USERNAME — USE 2–24 LETTERS, NUMBERS, . _ -");
+        return;
+      }
+
+      isSubmitting = true;
+      usernameInput.disabled = true;
+      try {
+        localStorage.setItem(USERNAME_KEY, handle);
+      } catch (_) {}
+
+      loginCard.classList.add("is-granted");
+      setStatus(`INITIALIZING WORKSPACE FOR @${handle.toUpperCase()}...`, "success");
+
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const holdMs = reduceMotion ? 60 : 420;
+      const fadeMs = reduceMotion ? 40 : 360;
+
+      setTimeout(() => {
+        rootEl.style.transition = `opacity ${fadeMs}ms ease`;
+        rootEl.style.opacity = "0";
+        setTimeout(() => {
+          window.location.replace(getNextUrl());
+        }, fadeMs);
+      }, holdMs);
+    });
+  </script>
+</body>
+</html>

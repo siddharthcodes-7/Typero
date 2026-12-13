@@ -42,12 +42,13 @@ let isLoading = false;
 let loadSeq = 0;
 
 const EXT = { python: "py", javascript: "js", "c++": "cpp", cpp: "cpp", java: "java" };
-const LABEL = { python: "Python", javascript: "JavaScript", "c++": "C++", cpp: "C++", java: "Java" };
+const LABEL = { python: "Python", javascript: "JavaScript", "c++": "C++", cpp: "C++", java: "Java", words: "Words" };
 function syncMeta(lang, difficulty, snippetName) {
   const key = String(lang).toLowerCase();
   const diff = String(difficulty).toLowerCase();
   const title = document.getElementById("snippetTitle");
-  if (title) title.textContent = snippetName || `solution.${EXT[key] || "txt"}`;
+  if (title) title.textContent = key === "words" ? "words.txt" : snippetName || `solution.${EXT[key] || "txt"}`;
+  codeEl.setAttribute("aria-label", key === "words" ? "Words to type" : "Code to type");
   const badge = document.getElementById("diffBadge");
   if (badge) badge.textContent = diff.charAt(0).toUpperCase() + diff.slice(1);
   const l = document.querySelector('[data-status="lang"]');
@@ -123,11 +124,22 @@ function appendLinesToCode(text, tokens, continueLastLine) {
     lineEl.className = "code-line";
     frag.appendChild(lineEl);
   }
+  let word = null;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     const s = createCharSpan(ch, tokens[i] || "");
     spans.push(s);
-    lineEl.appendChild(s);
+    if (currentLang === "words" && ch !== " " && ch !== "\n") {
+      if (!word) {
+        word = document.createElement("span");
+        word.className = "prose-word";
+        lineEl.appendChild(word);
+      }
+      word.appendChild(s);
+    } else {
+      word = null;
+      lineEl.appendChild(s);
+    }
     if (ch === "\n") {
       lineEl = document.createElement("div");
       lineEl.className = "code-line";
@@ -306,14 +318,14 @@ function renderLoadingState() {
   if (isLines) linesProg.textContent = "0 / " + linesValue;
 
   codeEl.className = "code loading";
-  codeEl.textContent = "Loading snippets...";
+  codeEl.textContent = currentLang === "words" ? "Loading words..." : "Loading snippets...";
 }
 
 function startRun(target, targetVal) {
   lastTarget = target;
   const n = target.code.length;
   const bracketStack = [];
-  const tokens = tokenizeCode(target.code, currentLang, bracketStack);
+  const tokens = currentLang === "words" ? Array(n).fill("") : tokenizeCode(target.code, currentLang, bracketStack);
   st = {
     mode: currentMode,
     target: targetVal,
@@ -354,7 +366,7 @@ function startRun(target, targetVal) {
   }
   renderModeSub();
 
-  codeEl.className = "code";
+  codeEl.className = currentLang === "words" ? "code is-prose" : "code";
   codeEl.replaceChildren();
   spans = [];
   curPos = -1;
@@ -474,7 +486,7 @@ function updateStats() {
 function appendCodeChunk() {
   const chunk = buildCodeLines(currentLang, currentDiff, TIME_APPEND_LINES, st.lastTitle);
   const addition = "\n" + chunk.code;
-  const additionTokens = tokenizeCode(addition, currentLang, st.bracketStack);
+  const additionTokens = currentLang === "words" ? [] : tokenizeCode(addition, currentLang, st.bracketStack);
   st.lastTitle = chunk.lastTitle;
   st.text += addition;
   for (let i = 0; i < addition.length; i++) {
@@ -518,7 +530,7 @@ function typeChar(ch) {
   paint(st.pos);
   if (want === "\n") st.newlinesBeforePos++;
   st.pos++;
-  if (want === "\n") skipIndent();
+  if (want === "\n" && currentLang !== "words") skipIndent();
   if (st.mode === "time" && (st.totalNewlines - st.newlinesBeforePos) <= TIME_REFILL_THRESHOLD) {
     appendCodeChunk();
   }
@@ -694,5 +706,44 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
+function playIntro() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  try {
+    if (!localStorage.getItem("typero.username") || sessionStorage.getItem("typero.introPlayed")) return;
+    sessionStorage.setItem("typero.introPlayed", "1");
+  } catch { return; }
+
+  const splash = $("typeroIntroSplash");
+  const video = splash.querySelector("video");
+  const app = document.querySelector(".app");
+  let finished = false;
+  function dismiss(event) {
+    if (finished) return;
+    finished = true;
+    if (event?.type === "keydown") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    clearTimeout(safety);
+    window.removeEventListener("keydown", dismiss, true);
+    video.pause();
+    splash.classList.add("is-leaving");
+    splash.inert = true;
+    app.inert = false;
+    codeEl.focus({ preventScroll: true });
+    setTimeout(() => splash.remove(), 450);
+  }
+  const safety = setTimeout(dismiss, 3500);
+  app.inert = true;
+  splash.hidden = false;
+  splash.querySelector("button").focus({ preventScroll: true });
+  splash.addEventListener("click", dismiss, { once: true });
+  window.addEventListener("keydown", dismiss, { capture: true });
+  video.addEventListener("ended", dismiss, { once: true });
+  video.src = "./assets/logo/T-Intro.mp4";
+  video.play().catch(() => {});
+}
+
 loadPreferences();
+playIntro();
 reset(false);

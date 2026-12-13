@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="noir">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Race VS · Typero</title>
+  <script>
+    try {
+      const theme = localStorage.getItem("typero.theme");
+      if (["noir", "abyss", "paper"].includes(theme)) document.documentElement.dataset.theme = theme;
+      if (!(localStorage.getItem("typero.username") || "").trim()) {
+        location.replace("./welcome.html?next=race-vs.html");
+      }
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;family=Manrope:wght@500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap">
+  <link rel="icon" href="./assets/logo/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/logo/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="./assets/logo/favicon-16.png">
+  <link rel="apple-touch-icon" href="./assets/logo/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="race-vs.css">
+  <script src="snippets.js" defer></script>
+  <script src="race-vs.js" defer></script>
+</head>
+<body class="race-page">
+  <header class="race-nav">
+    <a class="brand" href="./index.html" aria-label="Typero home"><img src="./assets/logo/glass-128.webp" alt="" class="brand__logo" width="28" height="28"><span>typero</span><i class="brand__caret" aria-hidden="true"></i></a>
+    <nav class="race-links" aria-label="Practice modes">
+      <a href="./index.html">Typing Test</a>
+      <a href="./hand-gesture.html">Hand Gesture</a>
+    </nav>
+    <a class="user-badge" id="race-handle" href="./welcome.html?edit=1&amp;next=race-vs.html" aria-label="Change username"></a>
+    <fieldset class="theme-switch">
+      <legend>Theme</legend>
+      <label title="Noir"><input type="radio" name="theme" value="noir" aria-label="Noir"><i class="swatch" style="--sw-bg:#060304;--sw-ac:#ef233c"></i><span>Noir</span></label>
+      <label title="Abyss"><input type="radio" name="theme" value="abyss" aria-label="Abyss"><i class="swatch" style="--sw-bg:#0a0a0f;--sw-ac:#00ff88"></i><span>Abyss</span></label>
+      <label title="Paper"><input type="radio" name="theme" value="paper" aria-label="Paper"><i class="swatch" style="--sw-bg:#fafaf8;--sw-ac:#2e6fff"></i><span>Paper</span></label>
+    </fieldset>
+  </header>
+
+  <main class="race-main">
+    <section class="race-heading" aria-labelledby="race-title">
+      <h1 id="race-title">Race <em>VS</em></h1>
+      <div class="race-controls">
+        <div class="race-segments" role="group" aria-label="Passage type">
+          <button type="button" data-race-mode="words" aria-pressed="true">Words</button>
+          <button type="button" data-race-mode="code" aria-pressed="false">Code</button>
+        </div>
+        <select id="race-language" aria-label="Code language" hidden>
+          <option>Python</option><option>JavaScript</option><option>C++</option><option>Java</option>
+        </select>
+        <button type="button" class="race-button race-lethal-btn" id="raceLethalToggle" aria-pressed="false" title="One typing mistake ends your race">
+          <span class="lethal-dot" aria-hidden="true"></span><span id="race-lethal-label">Lethal Mode: Off</span>
+        </button>
+        <button type="button" class="race-button race-button--primary" id="race-new"><span id="race-start-label">Start Race</span> <kbd>Enter</kbd></button>
+      </div>
+    </section>
+
+    <section class="race-circuit" aria-label="Race and typing area">
+      <header class="start-bar">
+        <div class="start-state">
+          <div class="start-lights" aria-hidden="true"><i></i><i></i><i></i></div>
+          <p id="race-status" role="status">Ready to race</p>
+          <span id="race-lethal-badge" class="race-lethal-badge" hidden>Lethal · 0 mistakes allowed</span>
+        </div>
+        <time id="race-clock" aria-label="Race time">0:00</time>
+      </header>
+      <ol class="race-track" id="race-track" aria-label="Four race lanes"></ol>
+      <template id="race-lane">
+        <li class="race-lane">
+          <header class="lane-head">
+            <div class="lane-driver"><span class="lane-no" aria-hidden="true"></span><span class="lane-name"></span><span class="lane-kind"></span></div>
+            <div class="lane-score"><span class="lane-place"></span><span class="lane-speed">0 WPM</span></div>
+          </header>
+          <div class="lane-run" aria-hidden="true"><div class="lane-motion"><div class="lane-car"></div></div></div>
+        </li>
+      </template>
+      <div class="race-typing">
+        <div class="race-typing-head">
+          <label for="race-input" id="race-passage-title">Passage</label>
+          <span id="race-help">Choose a mode, then start the race.</span>
+        </div>
+        <pre id="race-passage" class="race-passage" aria-label="Text to type"></pre>
+        <textarea id="race-input" rows="2" placeholder="Click Start Race to begin…" disabled readonly spellcheck="false"
+          autocomplete="off" autocapitalize="off" autocorrect="off" aria-describedby="race-help"></textarea>
+      </div>
+      <section id="race-podium" class="race-podium" aria-labelledby="race-result" hidden>
+        <div><h2 id="race-result" tabindex="-1"></h2><p id="race-summary"></p></div>
+        <div class="podium-actions">
+          <button type="button" class="race-button race-button--primary" id="race-again"><span id="race-again-label">Race Again</span> <kbd>Enter</kbd></button>
+          <button type="button" class="race-button" id="race-disable-lethal" hidden>Disable Lethal Mode</button>
+          <a href="./index.html">Back to Typing Test</a>
+        </div>
+      </section>
+    </section>
+
+    <section class="race-board" aria-labelledby="scores-title">
+      <header class="race-board-head">
+        <div><h2 id="scores-title">Leaderboard</h2><p>Scores on this browser</p></div>
+        <div class="race-segments" role="group" aria-label="Score view">
+          <button type="button" data-race-scores="latest" aria-pressed="true">Latest Scores</button>
+          <button type="button" data-race-scores="mine" aria-pressed="false">My Scores</button>
+          <button type="button" data-race-scores="best" aria-pressed="false">Hall of Fame</button>
+        </div>
+      </header>
+      <table class="race-scores">
+        <thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col">WPM</th><th scope="col">Accuracy</th><th scope="col">When</th></tr></thead>
+        <tbody id="race-scores"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <dl class="race-telemetry" aria-label="Race statistics">
+    <div><dt>Live WPM</dt><dd id="race-wpm">0</dd></div>
+    <div><dt>Accuracy</dt><dd id="race-accuracy">100%</dd></div>
+    <div><dt>Progress</dt><dd id="race-progress">0%</dd></div>
+    <div><dt>Position</dt><dd id="race-position">—</dd></div>
+    <div><dt>Best WPM</dt><dd id="race-best">0</dd></div>
+  </dl>
+</body>
+</html>

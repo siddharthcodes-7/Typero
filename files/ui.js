@@ -88,7 +88,7 @@
     "keydown",
     (e) => {
       if (isEditable(e.target)) return;
-      if (e.key === "Enter" && e.target.closest?.(".btn-gesture-nav")) return;
+      if (e.key === "Enter" && e.target.closest?.(".btn-gesture-nav, .btn-race-nav, .user-badge")) return;
       const state = root.dataset.state;
       if (e.key === "Escape") {
         markRestart();
@@ -321,11 +321,23 @@
     if (b) b.dataset.diff = (b.textContent || "").trim().toLowerCase();
   }
 
+  function syncUserBadge() {
+    const badgeEl = $("#typeroUserBadge");
+    if (!badgeEl) return;
+    let handle = "";
+    try {
+      handle = (localStorage.getItem("typero.username") || "").trim().replace(/^@+/, "");
+    } catch (_) {}
+    badgeEl.textContent = handle ? "@" + handle : "";
+    badgeEl.hidden = !handle;
+  }
+
   /* ---- 7. BOOT -------------------------------------------------------------- */
   const api = { setTheme, setState, setProgress, showResults, hideResults, onNext: null, progressDriven: false };
   window.TyperoUI = api;
 
   function boot() {
+    syncUserBadge();
     let saved = null;
     try {
       saved = localStorage.getItem(THEME_KEY);
@@ -336,6 +348,8 @@
     window.addEventListener("storage", (event) => {
       if (event.key === THEME_KEY && THEMES[event.newValue]) {
         setTheme(event.newValue, { animate: false, persist: false });
+      } else if (event.key === "typero.username") {
+        syncUserBadge();
       }
     });
 

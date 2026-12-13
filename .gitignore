@@ -1,7 +1,8 @@
 .tmp/
+.vercel/
+node_modules/
+files.bak/
+.agents/
 .DS_Store
 Thumbs.db
-files.bak/
-.agents/
-files.bak/
-.agents/
+*.zip

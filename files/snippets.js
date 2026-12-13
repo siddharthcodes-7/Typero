@@ -8,12 +8,36 @@ const LANG_KEYS = {
   JavaScript: "javascript",
   "C++": "cpp",
   Java: "java",
+  words: "words",
 };
 
 const DIFF_KEYS = {
   Easy: "easy",
   Medium: "medium",
   Hard: "hard",
+};
+
+// Each paragraph has explicit lines for the line-count mode. The editor wraps
+// each line to fit its available width.
+const WORD_PASSAGES = {
+  Easy: [
+    ["walk along the quiet road and turn by the green gate", "take a book and sit beside the open window", "the sun is warm and the air is cool"],
+    ["pick a soft shirt and put your shoes by the door", "bring some water for the trip and pack a small lunch", "we can stop at the park after the rain"],
+    ["find a seat near the back and wait for your friend", "she will read the note when she comes home", "it is good to rest before a busy day"],
+    ["the little dog ran over the hill and down to the lake", "we left the lamp on so the room would feel warm", "take your time and try one word at a time"]
+  ],
+  Medium: [
+    ["Make the common path easy to find, then give the rare case a clear home.", "A readable name saves a reader from tracing the whole program.", "If a test fails, write down what changed before making a second guess."],
+    ["The morning ferry arrived late, but the market was already busy.", "A baker's tray of rolls warmed the air as people passed the quay.", "By noon, the clouds had cleared and the boats cast sharp shadows."],
+    ["A clear interface shows the next useful action without demanding attention.", "We kept the shortcut, checked the error message, and moved the button.", "When two details compete, ask which one helps someone complete the task."],
+    ["Leave a little margin for the unexpected; even good plans change.", "The map's shortest path led through a narrow lane and into a square.", "We stopped for coffee, checked the time, and took the long way home."]
+  ],
+  Hard: [
+    ["After 3 revisions, the specification was precise: preserve idempotency in every retry.", "An ambiguous response - especially a partial one - should surface its provenance.", "We agreed on 99.9% availability; the proposed exception, however, remained contentious."],
+    ["The expedition recorded 18.75 kilometers before dusk; its altimeter disagreed by 42 meters.", "A serpentine ridge lay ahead, obscured by haze and intermittent rain.", "The guide's instruction was succinct: \"Keep the cairns on your left.\""],
+    ["A well-documented invariant survives changes to both terminology and implementation.", "Consider 2 hypotheses: the queue is saturated, or its backpressure policy is ineffective.", "Measure, refute, and repeat - every conclusion should have a reproducible test."],
+    ["The archivist catalogued 1,246 entries; only 73 required further corroboration.", "The index cross-referenced the apparitions, omissions, and editorial conjectures.", "Was the discrepancy deliberate? The marginalia offered evidence, but no certainty."]
+  ]
 };
 
 const FALLBACK_SNIPPETS = {
@@ -109,6 +133,15 @@ async function loadPool(lang, diff) {
   const key = getPoolKey(lang, diff);
   if (poolCache.has(key)) return poolCache.get(key);
   if (inFlightPools.has(key)) return inFlightPools.get(key);
+  if (lang === "words") {
+    const items = (WORD_PASSAGES[diff] || WORD_PASSAGES.Easy).map((lines, i) => ({
+      title: "Passage " + (i + 1),
+      code: lines.join("\n")
+    }));
+    const entry = { items: shuffleCopy(items), cursor: 0 };
+    poolCache.set(key, entry);
+    return entry;
+  }
 
   const url = "./data/" + key + ".json";
   const promise = fetch(url)
