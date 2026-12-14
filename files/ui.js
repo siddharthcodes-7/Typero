@@ -42,14 +42,13 @@
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const THEME_KEY = "typero.theme";
   const THEMES = {
-    noir: "#060304",
     abyss: "#0a0a0f",
     paper: "#fafaf8",
   };
 
   /* ---- 1. THEME ----------------------------------------------------------- */
   function setTheme(id, opts = {}) {
-    if (!THEMES[id]) id = "noir";
+    if (!THEMES[id]) id = "abyss";
     const apply = () => {
       root.dataset.theme = id;
       if (opts.persist !== false) {
@@ -87,8 +86,8 @@
   document.addEventListener(
     "keydown",
     (e) => {
-      if (isEditable(e.target)) return;
-      if (e.key === "Enter" && e.target.closest?.(".btn-gesture-nav, .btn-race-nav, .user-badge")) return;
+      if (document.querySelector("dialog[open]") || isEditable(e.target)) return;
+      if (e.key === "Enter" && e.target.closest?.("button, a, input, select")) return;
       const state = root.dataset.state;
       if (e.key === "Escape") {
         markRestart();
@@ -342,7 +341,7 @@
     try {
       saved = localStorage.getItem(THEME_KEY);
     } catch (_) {}
-    setTheme(saved || root.dataset.theme || "noir", { animate: false });
+    setTheme(saved || root.dataset.theme || "abyss", { animate: false });
     if (!root.dataset.state) root.dataset.state = "idle";
 
     window.addEventListener("storage", (event) => {

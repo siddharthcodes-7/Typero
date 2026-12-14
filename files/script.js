@@ -29,6 +29,7 @@ const SLIDERS_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none
 let currentLang = "Python";
 let currentDiff = "Easy";
 let currentMode = "time";
+let regularMode = currentMode;
 let timeValue = 30;
 let linesValue = 15;
 let lastTarget = null;  // cached target for retrying the exact same run
@@ -78,6 +79,16 @@ function buildCodeLines(language, difficulty, targetLines, prevTitle) {
 }
 
 function buildCodeTarget(language, difficulty, mode, targetValue, pool) {
+  if (mode === "weak-keys") {
+    const choices = pool.items.flatMap(item => item.code.split("\n")).filter(line => line.trim());
+    let code = TyperoAnalytics.practice(choices);
+    if (language === "words") {
+      const words = [...new Set(choices.flatMap(line => line.split(/\s+/)))];
+      const drill = TyperoAnalytics.practice(words, undefined, 60).split("\n");
+      code = Array.from({length:10}, (_,i)=>drill.slice(i*6,i*6+6).join(" ")).join("\n");
+    }
+    return { title:"Weak Keys", code, lineCount:code.split("\n").length };
+  }
   if (mode === "snippet") {
     const p = nextSnippetFromPool(pool, lastSnippetTitle);
     lastSnippetTitle = p.title;
@@ -179,7 +190,7 @@ function parseCustomValue(raw, mode) {
 function savePreferences() {
   try {
     localStorage.setItem(MODE_KEY, JSON.stringify({
-      mode: currentMode,
+      mode: regularMode,
       time: timeValue,
       lines: linesValue,
       lang: currentLang,
@@ -209,8 +220,8 @@ function loadPreferences() {
       if (saved && typeof saved === "object") {
         if (saved.lang && LANG_KEYS[saved.lang]) currentLang = saved.lang;
         if (saved.diff && DIFF_KEYS[saved.diff]) currentDiff = saved.diff;
-        if (saved.mode === "time" || saved.mode === "lines" || saved.mode === "snippet") {
-          currentMode = saved.mode;
+        if (["time","lines","snippet"].includes(saved.mode)) {
+          regularMode = currentMode = saved.mode;
         }
         if (Number.isInteger(saved.time) && saved.time >= 5 && saved.time <= 3600) {
           timeValue = saved.time;
@@ -221,13 +232,15 @@ function loadPreferences() {
       }
     }
   } catch {}
+  if (new URLSearchParams(location.search).get("mode") === "weak-keys") currentMode = "weak-keys";
   syncGroupActive(langGroup, "lang", currentLang);
   syncGroupActive(diffGroup, "diff", currentDiff);
   syncGroupActive(modeGroup, "mode", currentMode);
+  window.dispatchEvent(new CustomEvent("typero:typing-mode",{detail:currentMode}));
 }
 
 function renderModeSub() {
-  if (currentMode === "snippet") {
+  if (currentMode === "snippet" || currentMode === "weak-keys") {
     modeSub.hidden = true;
     modeSub.replaceChildren();
     return;
@@ -328,6 +341,7 @@ function startRun(target, targetVal) {
   const tokens = currentLang === "words" ? Array(n).fill("") : tokenizeCode(target.code, currentLang, bracketStack);
   st = {
     mode: currentMode,
+    telemetry: TyperoAnalytics.session(),
     target: targetVal,
     title: target.title,
     lastTitle: target.lastTitle,
@@ -464,6 +478,7 @@ function updateStats() {
   while (st.start && !st.done && Math.floor(s.secs) > st.samples.length) {
     st.samples.push(s.net);
   }
+  if (st.start) TyperoAnalytics.sample(st.telemetry, s.secs, s.net, s.raw);
   $("wpm").textContent = s.net;
   $("acc").textContent = s.acc + "%";
   if (st.mode === "time") {
@@ -519,6 +534,8 @@ function typeChar(ch) {
     }
   }
   const want = st.text[st.pos];
+  TyperoAnalytics.press(st.telemetry, want, ch === want, performance.now() - st.start,
+    st.text.slice(Math.max(0, st.pos - 1), Math.max(2, st.pos + 1)));
   st.keys++;
   if (ch === want) {
     st.hits++;
@@ -581,6 +598,18 @@ function finish(timedOut = false) {
       samples: st.samples,
     });
   }
+  const id = crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
+  const result = TyperoProgress.record({id, wpm:s.net, accuracy:s.acc, mode:currentLang+" · "+currentMode});
+  const report = TyperoAnalytics.finish(st.telemetry,result);
+  TyperoCloud?.submitScore(report);
+  const actions = document.createElement("div");
+  actions.className = "practice-toolbar";
+  const analytics = document.createElement("a");
+  analytics.href = "#typero-analytics";
+  analytics.className = "platform-button";
+  analytics.textContent = "Analytics & Heatmap";
+  actions.append(analytics,TyperoShare.button(report));
+  $("results").append(actions);
 }
 
 function nextProblem() {
@@ -624,6 +653,12 @@ modeGroup.addEventListener("click", (e) => {
   btn.blur();
   if (nextMode === currentMode) return;
   currentMode = nextMode;
+  if (nextMode !== "weak-keys") regularMode = nextMode;
+  const url = new URL(location.href);
+  if (nextMode === "weak-keys") url.searchParams.set("mode", nextMode);
+  else url.searchParams.delete("mode");
+  history.replaceState(history.state,"",url);
+  window.dispatchEvent(new CustomEvent("typero:typing-mode",{detail:currentMode}));
   syncGroupActive(modeGroup, "mode", currentMode);
   savePreferences();
   reset(false);
@@ -674,6 +709,7 @@ customModal.addEventListener("click", (e) => {
 $("restart").addEventListener("click", () => { document.activeElement?.blur(); reset(false); });
 
 document.addEventListener("keydown", (e) => {
+  if (document.querySelector("dialog[open]") || e.target.closest?.(".platform-header")) return;
   if (!customModal.hidden) {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -745,5 +781,6 @@ function playIntro() {
 }
 
 loadPreferences();
+document.body.classList.add("has-platform-analytics");
 playIntro();
 reset(false);

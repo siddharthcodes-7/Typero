@@ -38,9 +38,13 @@
 
   const FINGER_ORDER = ["pinky", "ring", "middle", "index", "thumb"];
   // Fixed link proportions. Home-row poses curl these links before a reach.
-  const LINK_LENGTH = { pinky: 1.97, ring: 1.22, middle: 1.1, index: 1.39, thumb: 1 };
-  const MAX_EXTENSION = 1.08;
-  const STRIKE_MS = 90;
+  const LINK_LENGTH = { pinky: 1.88, ring: 1.22, middle: 1.1, index: 1.39, thumb: 1 };
+  const MAX_EXTENSION = 1.18;
+  const DIP_COUPLING = .67;
+  const PALM_FOLLOW_MS = 30;
+  const TAP_CONTACT_MS = 60;
+  const TAP_END_MS = 190;
+  const restingScale = digit => digit === "thumb" ? .92 : .77;
   const ASPECT = 673 / 405;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const smoothstep = (e0, e1, x) => {
@@ -59,23 +63,6 @@
       }
     }
     return rads[rads.length - 1];
-  }
-
-  function makeRadialGlowTexture(THREE) {
-    const c = document.createElement("canvas");
-    c.width = 128;
-    c.height = 128;
-    const ctx = c.getContext("2d");
-    const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
-    g.addColorStop(0.0, "rgba(255,255,255,1.0)");
-    g.addColorStop(0.28, "rgba(255,255,255,0.75)");
-    g.addColorStop(0.62, "rgba(255,255,255,0.22)");
-    g.addColorStop(1.0, "rgba(255,255,255,0.0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
-    const tex = new THREE.CanvasTexture(c);
-    tex.needsUpdate = true;
-    return tex;
   }
 
   function buildLoftedHandGeometry(THREE, side) {
@@ -97,6 +84,7 @@
     const aAO = [];
     const aMask03 = [];
     const aMask4 = [];
+    const aFingerT = [];
 
     // 1. Setup 16-bone skeleton in bind pose:
     // bone 0: wristBone at palm center (0, 0, toBindZ(0.62))
@@ -147,7 +135,7 @@
       pip.add(dip);
 
       const tipMarker = new THREE.Object3D();
-      tipMarker.position.set(0, -prof.rads[5] * 0.42, -lDist * 1.01);
+      tipMarker.position.set(0, prof.rads[5] * .50, -lDist);
       dip.add(tipMarker);
 
       bones.push(mcp, pip, dip);
@@ -163,13 +151,14 @@
       };
     });
 
-    function pushVert(x, y, z, u, v, fade, ao, bIdx, bWt, m03, m4) {
+    function pushVert(x, y, z, u, v, fade, ao, bIdx, bWt, m03, m4, along = 0) {
       positions.push(x, y, z);
       uvs.push(u, v);
       aFade.push(fade);
       aAO.push(ao);
       aMask03.push(m03[0], m03[1], m03[2], m03[3]);
       aMask4.push(m4);
+      aFingerT.push(along);
       let sum = bWt[0] + bWt[1] + bWt[2] + bWt[3];
       if (sum < 1e-5) sum = 1;
       skinIndices.push(bIdx[0], bIdx[1], bIdx[2], bIdx[3]);
@@ -186,10 +175,10 @@
       const rawX0 = side === "l" ? s.x0 : 1 - s.x1;
       const rawX1 = side === "l" ? s.x1 : 1 - s.x0;
       const cx = (rawX0 + rawX1) * 0.5 - 0.5;
-      const rx = (rawX1 - rawX0) * 0.5;
+      const rx = (rawX1 - rawX0) * 0.525;
       // Sculpted dorsal height + thenar thumb muscle mound volume
       const dorsalBulk = ny < 0.75 ? 0.088 : 0.072;
-      const fade = 1 - smoothstep(0.64, 0.92, ny);
+      const fade = 1 - smoothstep(0.74, 0.95, ny);
 
       for (let c = 0; c <= palmRadSegs; c++) {
         const theta = (c / palmRadSegs) * Math.PI * 2;
@@ -268,7 +257,7 @@
         }
         // Taper into the palm so a rotating joint can't expose a cut edge.
         const socket = smoothstep(rootT, -.07, t);
-        const rx = (baseR + swellMCP + swellPIP + swellDIP) * tipCap * socket;
+        const rx = (baseR * 1.12 + swellMCP + swellPIP + swellDIP) * tipCap * socket;
         const ryBase = rx * 0.78;
 
         // The embedded root moves with the palm. Only the exposed digit takes
@@ -319,17 +308,16 @@
 
           const aoJointFold = (Math.exp(-Math.pow((t - 0.44) / 0.045, 2)) + Math.exp(-Math.pow((t - 0.74) / 0.040, 2))) * (sinT > 0 ? 0.055 : 0.03);
           const ao = (sinT >= 0 ? 0.95 + 0.05 * sinT : 0.70 + 0.22 * (1 + sinT)) - aoJointFold;
-          // Pass smooth distal glow intensity mask along middle -> distal phalanx
-          const tipGlowMask = clamp((t - 0.18) / 0.82, 0, 1);
+          const exposed = smoothstep(-.06, .26, t);
           const mLocal03 = [
-            m03[0] * tipGlowMask,
-            m03[1] * tipGlowMask,
-            m03[2] * tipGlowMask,
-            m03[3] * tipGlowMask
+            m03[0] * exposed,
+            m03[1] * exposed,
+            m03[2] * exposed,
+            m03[3] * exposed
           ];
-          const mLocal4 = m4 * tipGlowMask;
+          const mLocal4 = m4 * exposed;
 
-          pushVert(vx, vy, vz, u, v, 1.0, ao, bI, bW, mLocal03, mLocal4);
+          pushVert(vx, vy, vz, u, v, 1.0, ao, bI, bW, mLocal03, mLocal4, clampedT);
         }
       }
 
@@ -353,6 +341,7 @@
     geo.setAttribute("aAO", new THREE.Float32BufferAttribute(aAO, 1));
     geo.setAttribute("aMask03", new THREE.Float32BufferAttribute(aMask03, 4));
     geo.setAttribute("aMask4", new THREE.Float32BufferAttribute(aMask4, 1));
+    geo.setAttribute("aFingerT", new THREE.Float32BufferAttribute(aFingerT, 1));
     geo.setIndex(indices);
     geo.computeVertexNormals();
 
@@ -365,6 +354,9 @@
       shader.uniforms.uGlowWeight4 = sharedUniforms.uGlowWeight4;
       shader.uniforms.uGlowColor = sharedUniforms.uGlowColor;
       shader.uniforms.uRimColor = sharedUniforms.uRimColor;
+      shader.uniforms.uGlassTone = sharedUniforms.uGlassTone;
+      shader.uniforms.uFlex03 = sharedUniforms.uFlex03;
+      shader.uniforms.uFlex4 = sharedUniforms.uFlex4;
 
       shader.vertexShader = shader.vertexShader
         .replace(
@@ -374,10 +366,13 @@
           attribute float aAO;
           attribute vec4 aMask03;
           attribute float aMask4;
+          attribute float aFingerT;
           varying float vFade;
           varying float vAO;
           varying vec4 vMask03;
-          varying float vMask4;`
+          varying float vMask4;
+          varying float vFingerT;
+          varying float vRigHeight;`
         )
         .replace(
           "#include <begin_vertex>",
@@ -385,7 +380,12 @@
           vFade = aFade;
           vAO = aAO;
           vMask03 = aMask03;
-          vMask4 = aMask4;`
+          vMask4 = aMask4;
+          vFingerT = aFingerT;`
+        ).replace(
+          "#include <project_vertex>",
+          `vRigHeight = (modelMatrix * vec4(transformed, 1.0)).y;
+          #include <project_vertex>`
         );
 
       shader.fragmentShader = shader.fragmentShader
@@ -396,10 +396,15 @@
           uniform float uGlowWeight4;
           uniform vec3 uGlowColor;
           uniform vec3 uRimColor;
+          uniform float uGlassTone;
+          uniform vec4 uFlex03;
+          uniform float uFlex4;
           varying float vFade;
           varying float vAO;
           varying vec4 vMask03;
-          varying float vMask4;`
+          varying float vMask4;
+          varying float vFingerT;
+          varying float vRigHeight;`
         )
         .replace(
           "#include <color_fragment>",
@@ -408,12 +413,12 @@
               if (vFade < .002) discard;`
             : `#include <color_fragment>
               if (vFade < .002) discard;
-              diffuseColor.rgb *= vAO;
-              float activeGlow = dot(vMask03, uGlowWeights03) + vMask4 * uGlowWeight4;
-              diffuseColor.rgb = mix(diffuseColor.rgb, uGlowColor, activeGlow * 0.30);
+              float flex = dot(vMask03, uFlex03) + vMask4 * uFlex4;
+              float crease = 1.0 - smoothstep(.015, .085, min(abs(vFingerT - .44), abs(vFingerT - .74)));
+              diffuseColor.rgb *= vAO * (1.0 - .19 * flex * crease);
               ${isGlass
                 ? `float fres = pow(clamp(1.0 - abs(normalize(vNormal).z), 0.0, 1.0), 2.4);
-                   diffuseColor.a = (diffuseColor.a + fres * 0.42) * vFade;`
+                   diffuseColor.a = (diffuseColor.a + fres * 0.055) * vFade;`
                 : `diffuseColor.a *= vFade;`}`
         );
 
@@ -433,12 +438,22 @@
         shader.fragmentShader = shader.fragmentShader.replace(
           "#include <emissivemap_fragment>",
           `#include <emissivemap_fragment>
-          float gCore = dot(vMask03, uGlowWeights03) + vMask4 * uGlowWeight4;
-          totalEmissiveRadiance += uGlowColor * (gCore * 0.72);
           ${isGlass
             ? `float glassRim = pow(clamp(1.0 - abs(normalize(vNormal).z), 0.0, 1.0), 2.3);
-               totalEmissiveRadiance += uRimColor * (glassRim * 0.72);`
+               totalEmissiveRadiance += uRimColor * (glassRim * 0.13);`
             : ""}`
+        ).replace(
+          "#include <tonemapping_fragment>",
+          `#include <tonemapping_fragment>
+          vec3 surfaceNormal = normalize(vNormal);
+          float edge = 1.0 - abs(surfaceNormal.z);
+          float rim = smoothstep(.72, .98, edge);
+          float pad = smoothstep(.68, .96, vFingerT) * (1.0 - smoothstep(.30, .80, edge));
+          float cueMask = dot(vMask03, uGlowWeights03) + vMask4 * uGlowWeight4;
+          float ridge = smoothstep(.28, 1.15, vRigHeight) * (1.0 - edge);
+          vec3 body = gl_FragColor.rgb ${isGlass ? "* uGlassTone" : ""} * (.97 + .07 * ridge);
+          body = mix(body, body * (.65 + .70 * uGlowColor), cueMask * .16);
+          gl_FragColor.rgb = mix(body, uGlowColor, cueMask * (.29 * rim + .20 * pad));`
         );
       }
     };
@@ -480,7 +495,7 @@
     }
   }
 
-  function createEngine(container) {
+  function createEngine(container, keyboard) {
     const THREE = window.THREE;
     if (!THREE) return null;
 
@@ -518,11 +533,11 @@
     // 3-point studio lighting rig highlighting knuckles, nails, and glass/skin form
     const ambLight = new THREE.AmbientLight(0xfff5ec, 0.75);
     const hemiLight = new THREE.HemisphereLight(0xf6f8ff, 0x261d1c, 0.55);
-    const keyLight = new THREE.DirectionalLight(0xfff1e6, 1.15);
+    const keyLight = new THREE.DirectionalLight(0xfff8f4, .94);
     keyLight.position.set(-5.5, 13.0, 5.5);
     const rimLight = new THREE.DirectionalLight(0x64d2ff, 0.65);
     rimLight.position.set(6.5, 7.5, -8.5);
-    const underLight = new THREE.PointLight(0xfe0345, 0.42, 22);
+    const underLight = new THREE.PointLight(0x00ff88, 0.24, 22);
     underLight.position.set(0, -1.8, 3.2);
     scene.add(ambLight, hemiLight, keyLight, rimLight, underLight);
 
@@ -536,11 +551,10 @@
     textures.l.flipY = true;
     textures.r.flipY = true;
 
-    const glowSpriteTex = makeRadialGlowTexture(THREE);
     const studioEnvTarget = buildStudioEnvMap(THREE, renderer);
 
-    let styleMode = "skin"; // "skin" | "glass"
-    let themeName = "noir";
+    let styleMode = "skin";
+    let themeName = "abyss";
     let reducedMotion = false;
     let disposed = false;
     let rafId = 0;
@@ -554,10 +568,10 @@
     const keyRects = new Map();
 
     // Canvas-relative CSS pixels keep targets valid as the page scrolls.
-    function pointOnPlane(x, y, height) {
+    function pointOnPlane(x, y, height, result = new THREE.Vector3()) {
       raycaster.setFromCamera({ x: x * 2 / canvasWidth - 1, y: 1 - y * 2 / canvasHeight }, camera);
       const { origin, direction } = raycaster.ray;
-      return raycaster.ray.at((height - origin.y) / direction.y, new THREE.Vector3());
+      return raycaster.ray.at((height - origin.y) / direction.y, result);
     }
 
     // Build both hands cleanly
@@ -567,7 +581,10 @@
         uGlowWeights03: { value: new THREE.Vector4(0, 0, 0, 0) },
         uGlowWeight4: { value: 0 },
         uGlowColor: { value: new THREE.Color(0x10b981) },
-        uRimColor: { value: new THREE.Color(0xc4e2ff) }
+        uRimColor: { value: new THREE.Color(0xc4e2ff) },
+        uGlassTone: { value: 1 },
+        uFlex03: { value: new THREE.Vector4() },
+        uFlex4: { value: 0 }
       };
 
       // Dual materials (skinning: true required in Three.js r128): Natural Skin and Liquid Glass
@@ -575,8 +592,8 @@
         map: textures[side],
         color: 0xfff0e6,
         emissive: 0x3b1d12,
-        emissiveIntensity: 0.30,
-        roughness: 0.48,
+        emissiveIntensity: 0.21,
+        roughness: 0.62,
         metalness: 0.02,
         skinning: true,
         transparent: true,
@@ -590,8 +607,8 @@
         color: 0xbfd4f5,
         roughness: 0.14,
         metalness: 0.08,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.05,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.2,
         reflectivity: 0.98,
         envMap: studioEnvTarget ? studioEnvTarget.texture : null,
         envMapIntensity: 1.55,
@@ -637,22 +654,10 @@
       colorMesh.bind(skeleton);
       depthMesh.bind(skeleton);
 
-      // Soft active keycap/fingertip halo sprite following the active fingertip cleanly in 3D space
-      const haloMat = new THREE.SpriteMaterial({
-        map: glowSpriteTex,
-        color: 0x10b981,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        depthTest: false
-      });
-      const haloSprite = new THREE.Sprite(haloMat);
-      haloSprite.scale.set(1.2, 1.2, 1);
-      haloSprite.renderOrder = 4;
-      scene.add(haloSprite);
-
       scene.add(handRoot);
+      const shadow = document.createElement("span");
+      shadow.className = "hand-contact";
+      keyboard.append(shadow);
 
       hands[side] = {
         side,
@@ -663,11 +668,13 @@
         glassMat,
         depthMat,
         uniforms,
-        haloSprite,
-        haloMat,
         fingerBones,
+        shadow,
         home: {},
         poses: new Map(),
+        taps: new Map(),
+        position: new THREE.Vector3(),
+        fingerRoll: new Float32Array(FINGER_ORDER.length),
         restRootPos: new THREE.Vector3(),
         glowColor: new THREE.Color(0x10b981),
         activeFinger: null
@@ -678,7 +685,14 @@
       l: { pinky: "KeyA", ring: "KeyS", middle: "KeyD", index: "KeyF" },
       r: { pinky: "Semicolon", ring: "KeyL", middle: "KeyK", index: "KeyJ" }
     };
-    const farPinkyKeys = new Set(["Minus", "Equal", "BracketLeft", "BracketRight", "Backslash", "Enter", "Backspace"]);
+    const farKeys = /^(ShiftLeft|ShiftRight|Enter|Backspace|Tab|Digit[0-9]|Minus|Equal|BracketLeft|BracketRight|Backslash)$/;
+    const neighbours = ["pinky", "ring", "middle", "index"];
+    const wristInverse = new THREE.Matrix4();
+    const local = new THREE.Vector3();
+    const worldPad = new THREE.Vector3();
+    const projectedPad = new THREE.Vector3();
+    let shadowLeft = 0;
+    let shadowTop = 0;
 
     function calibrate(keyElMap, rect) {
       keyRects.clear();
@@ -691,6 +705,9 @@
           height: box.height
         });
       }
+      const keyboardBox = keyboard.getBoundingClientRect();
+      shadowLeft = keyboardBox.left - rect.left + keyboard.clientLeft;
+      shadowTop = keyboardBox.top - rect.top + keyboard.clientTop;
 
       const a = keyRects.get("KeyA");
       const f = keyRects.get("KeyF");
@@ -708,210 +725,236 @@
         const scale = Math.abs(pOuter.x - pInner.x) * .96 / tipSpan;
         h.handRoot.scale.setScalar(scale);
         h.wristScreenX = (outer.x + inner.x) / 2 + sign * keyPitch * .18;
-        h.wristScreenY = outer.y + 3.65 * rowPitch;
+        h.wristScreenY = outer.y + 3.20 * rowPitch;
         h.wristOffset = h.wristBone.position.clone().multiplyScalar(scale);
         h.restRootPos.copy(pointOnPlane(h.wristScreenX, h.wristScreenY, .32).sub(h.wristOffset));
         h.restYaw = -sign * .025;
-        h.wristBone.rotation.set(.05, h.restYaw, 0);
-        for (const [name, code] of Object.entries(home)) {
-          h.home[name] = keyRects.get(code);
-        }
+        for (const [name, code] of Object.entries(home)) h.home[name] = keyRects.get(code);
         h.home.thumb = { x: space.x - sign * keyPitch * .58, y: space.y };
         h.poses.clear();
-        h.current = null;
-        h.strike = null;
+        h.target = null;
+        h.motion = null;
+        h.pads = null;
+        h.fingerRoll.fill(0);
+        h.taps.clear();
       }
     }
 
-    // Include the pad marker in the last segment so the visible pad hits the aim point.
-    function solveFinger(h, name, point) {
+    function wrist(h, position, yaw, roll) {
+      h.handRoot.position.copy(position);
+      h.wristBone.rotation.set(.05, yaw, roll);
+      h.wristBone.updateWorldMatrix(true, false);
+      wristInverse.copy(h.wristBone.matrixWorld).invert();
+    }
+
+    // Solve the MCP direction and both coupled joints against the current wrist.
+    function solveFinger(h, name, point, roll) {
       const { mcp, pip, dip, tipMarker } = h.fingerBones[name];
-      const local = h.wristBone.worldToLocal(point).sub(mcp.position);
+      local.copy(point).applyMatrix4(wristInverse).sub(mcp.position);
       const first = -pip.position.z;
       const middle = -dip.position.z;
       const last = -tipMarker.position.z;
       const pad = tipMarker.position.y;
       const distance = local.length();
       const straight = first + middle + last;
-      const stretch = clamp(Math.sqrt(Math.max(0, distance ** 2 - pad ** 2)) / straight, 1, MAX_EXTENSION);
+      const required = Math.sqrt(Math.max(0, distance ** 2 - pad ** 2)) / straight;
+      const neutral = restingScale(name);
+      const stretch = clamp(required, neutral, neutral * MAX_EXTENSION);
       let curl = 0;
       let reach = straight;
       let height = pad;
-      if (stretch === 1) {
+      if (stretch > required) {
         let low = 0;
-        let high = 2.05;
-        for (let i = 0; i < 13; i++) {
-          curl = (low + high) / 2;
-          const distalAngle = -curl * 1.72;
+        let high = 2.08;
+        for (let i = 0; i < 12; i++) {
+          curl = (low + high) * .5;
+          const distalAngle = -curl * (1 + DIP_COUPLING);
           reach = first + middle * Math.cos(curl) + last * Math.cos(distalAngle) - pad * Math.sin(distalAngle);
           height = -middle * Math.sin(curl) + last * Math.sin(distalAngle) + pad * Math.cos(distalAngle);
-          if (Math.hypot(reach, height) > distance) low = curl;
+          if (Math.hypot(reach * stretch, height) > distance) low = curl;
           else high = curl;
         }
       }
-      return {
-        yaw: Math.atan2(-local.x, -local.z),
-        pitch: Math.atan2(local.y, Math.hypot(local.x, local.z)) - Math.atan2(height, reach * stretch),
-        pip: -curl,
-        dip: -curl * .72,
-        stretch
-      };
+      // Compensate for the adjacent digit's axial roll without moving its pad.
+      const cosRoll = Math.cos(roll);
+      const aimingX = local.x + height * Math.sin(roll);
+      const xz = Math.hypot(local.x, local.z);
+      mcp.rotation.set(Math.atan2(local.y, xz) - Math.atan2(height * cosRoll, reach * stretch),
+        Math.atan2(-aimingX, -local.z), roll);
+      mcp.scale.z = stretch;
+      pip.rotation.x = -curl;
+      dip.rotation.x = -curl * DIP_COUPLING;
+      return curl;
     }
 
     function reachablePoint(h, name, aim, box) {
       const { mcp, pip, dip, tipMarker } = h.fingerBones[name];
       const pivot = mcp.getWorldPosition(new THREE.Vector3());
-      const maximum = Math.hypot((pip.position.z + dip.position.z + tipMarker.position.z) * MAX_EXTENSION,
-        tipMarker.position.y) * h.handRoot.scale.x;
-      const desired = pointOnPlane(aim.x, aim.y, aim.lift);
-      if (desired.distanceTo(pivot) <= maximum) return desired;
-
-      // Wide or distant caps can be struck on the nearest part of their surface.
-      const projected = pivot.clone().project(camera);
-      const dx = box.width * .39;
-      const dy = box.height * .36;
-      const near = pointOnPlane(
-        clamp((projected.x + 1) * canvasWidth / 2, box.x - dx, box.x + dx),
-        clamp((1 - projected.y) * canvasHeight / 2, box.y - dy, box.y + dy),
-        aim.lift
+      const maximum = Math.hypot((pip.position.z + dip.position.z + tipMarker.position.z) *
+        restingScale(name) * MAX_EXTENSION, tipMarker.position.y) * h.handRoot.scale.x;
+      const desired = pointOnPlane(aim.x, aim.y, aim.z);
+      if (desired.distanceTo(pivot) <= maximum) return aim;
+      // Try the nearest part of the same keycap before using more extension.
+      const projected = pivot.project(camera);
+      const near = new THREE.Vector3(
+        clamp((projected.x + 1) * canvasWidth / 2, box.x - box.width * .44, box.x + box.width * .44),
+        clamp((1 - projected.y) * canvasHeight / 2, box.y - box.height * .40, box.y + box.height * .40),
+        aim.z
       );
-      if (near.distanceTo(pivot) >= maximum) return near;
-      const candidate = new THREE.Vector3();
+      pivot.copy(mcp.getWorldPosition(new THREE.Vector3()));
       let outside = 0;
       let inside = 1;
-      for (let i = 0; i < 9; i++) {
+      const sample = new THREE.Vector3();
+      for (let i = 0; i < 8; i++) {
         const mix = (outside + inside) / 2;
-        candidate.lerpVectors(desired, near, mix);
-        if (candidate.distanceTo(pivot) > maximum) outside = mix;
+        sample.lerpVectors(aim, near, mix);
+        if (pointOnPlane(sample.x, sample.y, sample.z).distanceTo(pivot) > maximum) outside = mix;
         else inside = mix;
       }
-      return near.lerp(desired, 1 - inside);
+      return near.lerp(aim, 1 - inside);
     }
 
     function buildPose(h, code, active) {
       const home = h.home[active];
       const box = keyRects.get(code);
-      const shift = code === "ShiftLeft" ? -1 : code === "ShiftRight" ? 1 : 0;
-      const farPinky = active === "pinky" && farPinkyKeys.has(code);
-      let aim;
-      if (box && home) {
-        const inset = Math.min(keyPitch * .20, box.width * .36);
-        const halfWidth = box.width > keyPitch * 1.2 ? box.width / 2 - inset : box.width * .20;
-        const center = shift || farPinky;
-        const x = center ? box.x : clamp(home.x, box.x - halfWidth, box.x + halfWidth);
-        const y = center ? box.y : clamp(home.y, box.y - box.height * .21, box.y + box.height * .21);
-        const lift = .16 + clamp((home.y - y) / keyPitch * .36, 0, .7);
-        aim = { x, y, lift };
+      const far = farKeys.test(code || "");
+      const pads = {};
+      for (const name of FINGER_ORDER) pads[name] = new THREE.Vector3(h.home[name].x, h.home[name].y, .16);
+      if (!box || !home) return { pads, position: h.restRootPos, yaw: h.restYaw, roll: 0, active, far };
+
+      const unit = keyPitch / 53;
+      const aim = pads[active];
+      if (active === "thumb") {
+        aim.y += 7.5 * unit;
+        aim.z = .27;
+      } else {
+        const halfWidth = box.width * .20;
+        aim.x = far ? box.x : clamp(home.x, box.x - halfWidth, box.x + halfWidth);
+        aim.y = far ? box.y : clamp(home.y, box.y - box.height * .18, box.y + box.height * .18);
+        aim.z = .24 + clamp((home.y - aim.y) / keyPitch * .21, 0, .52);
       }
 
-      // The wrist stays within this rectangle even when the active key is out of reach.
-      const dx = aim ? aim.x - home.x : 0;
-      const dy = aim ? aim.y - home.y : 0;
-      const x = shift ? shift * 14 : clamp(dx * (farPinky ? .48 : .22), -22, 22);
-      const y = clamp(dy * (farPinky ? .42 : .20), -18, 18);
-      const yaw = h.restYaw - THREE.MathUtils.degToRad(shift ? shift * 6 : clamp(dx * .08, -7, 7));
-      const position = aim
-        ? pointOnPlane(h.wristScreenX + x, h.wristScreenY + y, .32).sub(h.wristOffset)
-        : h.restRootPos.clone();
-      const previousPosition = h.handRoot.position.clone();
-      const previousYaw = h.wristBone.rotation.y;
-      h.handRoot.position.copy(position);
-      h.wristBone.rotation.y = yaw;
-      h.handRoot.updateMatrixWorld(true);
+      const dx = aim.x - home.x;
+      const dy = aim.y - home.y;
+      const share = active === "thumb" ? 0 : far ? .40 : .13;
+      const position = pointOnPlane(h.wristScreenX + dx * share, h.wristScreenY + dy * share, .32).sub(h.wristOffset);
+      const yaw = h.restYaw - THREE.MathUtils.degToRad(clamp(dx / keyPitch * (far ? 3.2 : 1.7), -8, 8));
+      const roll = THREE.MathUtils.degToRad(clamp(dx / keyPitch * (far ? 2.2 : .6) + dy / keyPitch, -4, 4));
 
-      const fingers = {};
-      for (const name of FINGER_ORDER) {
-        const rest = h.home[name];
-        const point = name === active && aim
-          ? reachablePoint(h, name, aim, box)
-          : pointOnPlane(rest.x, rest.y, .16);
-        fingers[name] = solveFinger(h, name, point);
-      }
-      h.handRoot.position.copy(previousPosition);
-      h.wristBone.rotation.y = previousYaw;
-      h.handRoot.updateMatrixWorld(true);
-      return { position, fingers, yaw };
+      const oldPosition = h.handRoot.position.clone();
+      const oldYaw = h.wristBone.rotation.y;
+      const oldRoll = h.wristBone.rotation.z;
+      wrist(h, position, yaw, roll);
+      pads[active] = reachablePoint(h, active, aim, box);
+      wrist(h, oldPosition, oldYaw, oldRoll);
+      return { pads, position, yaw, roll, active, far };
     }
 
-    const tipPosition = new THREE.Vector3();
-    let prevTime = 0;
+    function easeReach(t, pace) {
+      const learn = .19 * t + .81 * smoothstep(0, 1, t);
+      return THREE.MathUtils.lerp(learn, 1 - (1 - t) ** 2, pace);
+    }
+
+    function strikeAmount(stroke, now) {
+      const age = Math.max(0, now - stroke.start);
+      const release = stroke.releaseAt == null ? 1 : 1 - smoothstep(0, 42, now - stroke.releaseAt);
+      if (age < TAP_CONTACT_MS) return THREE.MathUtils.lerp(stroke.from, 1, smoothstep(0, TAP_CONTACT_MS, age)) * release;
+      const spring = clamp((age - TAP_CONTACT_MS) / (TAP_END_MS - TAP_CONTACT_MS), 0, 1);
+      return (1 - smoothstep(0, .70, spring) - .28 * Math.sin(Math.PI * smoothstep(.48, 1, spring))) * release;
+    }
+
+    function shadow(h, digit, pressure) {
+      const shade = h.shadow;
+      if (!digit) {
+        shade.style.opacity = 0;
+        return;
+      }
+      projectedPad.setFromMatrixPosition(h.fingerBones[digit].tipMarker.matrixWorld);
+      const height = projectedPad.y;
+      projectedPad.y = .025;
+      projectedPad.project(camera);
+      const x = (projectedPad.x + 1) * canvasWidth / 2 - shadowLeft;
+      const y = (1 - projectedPad.y) * canvasHeight / 2 - shadowTop;
+      const size = keyPitch * (.52 + clamp(height, 0, 1) * .2 - pressure * .17);
+      shade.style.transform = "translate(" + (x - size / 2) + "px," + (y - size * .32) + "px) scale(" + (size / 40) + ")";
+      shade.style.opacity = (themeName === "paper" ? .23 : .34) + pressure * .52;
+    }
+
     function requestRender() {
-      if (rafId || disposed) return;
-      prevTime = performance.now();
-      rafId = requestAnimationFrame(tick);
+      if (!rafId && !disposed) rafId = requestAnimationFrame(tick);
     }
 
     function tick(now) {
       rafId = 0;
-      const progress = 1 - Math.exp(-Math.max(0, now - prevTime) / 27);
-      prevTime = now;
+      now = Math.max(now, performance.now());
       let moving = false;
       for (const h of Object.values(hands)) {
-        if (!h.target) continue;
-        if (h.strike && (reducedMotion || now - h.strike.start >= STRIKE_MS)) h.strike = null;
-        const strike = h.strike;
-        const { position, fingers, yaw } = strike?.pose ?? h.target;
-        const pulse = strike ? Math.sin(Math.PI * Math.max(0, now - strike.start) / STRIKE_MS) : 0;
-        if (strike) moving = true;
-        if (!h.current) {
-          h.current = Object.fromEntries(FINGER_ORDER.map(name => [name, { ...fingers[name] }]));
-          h.handRoot.position.copy(position);
-          h.wristBone.rotation.y = yaw;
-        }
-        if (reducedMotion || h.handRoot.position.distanceToSquared(position) < 1e-6) {
-          h.handRoot.position.copy(position);
-        } else {
-          h.handRoot.position.lerp(position, progress);
-          moving = true;
-        }
-        const yawDelta = yaw - h.wristBone.rotation.y;
-        if (reducedMotion || Math.abs(yawDelta) < .001) h.wristBone.rotation.y = yaw;
-        else {
-          h.wristBone.rotation.y += yawDelta * progress;
-          moving = true;
-        }
+        const target = h.target;
+        if (!target) continue;
+        const motion = h.motion;
+        const age = motion ? Math.max(0, now - motion.start) : 0;
+        const progress = motion && !reducedMotion ? easeReach(clamp(age / motion.duration, 0, 1), motion.pace) : 1;
+        const returning = motion && !target.far && motion.fromFar;
+        const palmAge = age - (target.far || motion?.fromFar ? PALM_FOLLOW_MS : 0);
+        const palmDuration = returning ? Math.min(132, motion.duration) : motion?.duration;
+        const palm = motion && !reducedMotion ? easeReach(clamp(palmAge / palmDuration, 0, 1), motion.pace) : 1;
+        if (palm < 1 || progress < 1) moving = true;
+        else h.motion = null;
 
-        for (const name of FINGER_ORDER) {
-          const current = h.current[name];
-          const target = fingers[name];
-          for (const joint of ["yaw", "pitch", "pip", "dip", "stretch"]) {
-            const delta = target[joint] - current[joint];
-            if (reducedMotion || Math.abs(delta) < .001) current[joint] = target[joint];
-            else {
-              current[joint] += delta * progress;
+        if (!h.pads) h.pads = Object.fromEntries(FINGER_ORDER.map(name => [name, target.pads[name].clone()]));
+        const fromWrist = motion?.wrist ?? target;
+        h.position.lerpVectors(fromWrist.position, target.position, palm);
+        h.yaw = THREE.MathUtils.lerp(fromWrist.yaw, target.yaw, palm);
+        h.roll = THREE.MathUtils.lerp(fromWrist.roll, target.roll, palm);
+        wrist(h, h.position, h.yaw, h.roll);
+
+        let shadowDigit = h.activeFinger;
+        let pressure = 0;
+        const activeIndex = neighbours.indexOf(target.active);
+        for (let i = 0; i < FINGER_ORDER.length; i++) {
+          const name = FINGER_ORDER[i];
+          const aim = target.pads[name];
+          const from = motion?.pads[name] ?? aim;
+          const returningFinger = motion && name !== target.active && name === motion.fromFinger;
+          const reach = returningFinger && !reducedMotion
+            ? easeReach(clamp(age / Math.min(125, motion.duration), 0, 1), motion.pace) : progress;
+          const pad = h.pads[name].lerpVectors(from, aim, reach);
+          const arc = Math.min(.15, Math.hypot(aim.x - from.x, aim.y - from.y) * .002) * 4 * reach * (1 - reach);
+          const stroke = h.taps.get(name);
+          let force = 0;
+          if (stroke && !reducedMotion) {
+            if (now - stroke.start < TAP_END_MS && (stroke.releaseAt == null || now - stroke.releaseAt < 42)) {
+              force = strikeAmount(stroke, now);
               moving = true;
-            }
+              if (force > pressure) {
+                pressure = force;
+                shadowDigit = name;
+              }
+            } else h.taps.delete(name);
           }
-          const { mcp, pip, dip } = h.fingerBones[name];
-          const tap = strike?.finger === name ? pulse : 0;
-          mcp.rotation.set(current.pitch - .042 * tap, current.yaw, 0);
-          mcp.scale.z = current.stretch;
-          pip.rotation.x = current.pip - .045 * tap;
-          dip.rotation.x = current.dip;
+          const travel = Math.min(3.6, keyPitch * .07);
+          const sweep = name === "thumb" ? (h.side === "l" ? 1 : -1) * travel * force : 0;
+          const thumbDepth = name === "thumb" ? Math.max(0, h.home.thumb.y + 7.5 * keyPitch / 53 - pad.y) * .6 : 0;
+          const roll = i < 4 && activeIndex < 2 && activeIndex >= 0 && Math.abs(i - activeIndex) === 1 && target.far
+            ? (h.side === "l" ? -1 : 1) * .074 : 0;
+          h.fingerRoll[i] = THREE.MathUtils.lerp(motion?.fingerRoll[i] ?? roll, roll, reach);
+          const curl = solveFinger(h, name, pointOnPlane(pad.x + sweep, pad.y + (travel + thumbDepth) * force,
+            Math.max(.025, pad.z + arc - .15 * force), worldPad), h.fingerRoll[i]);
+          if (i < 4) h.uniforms.uFlex03.value.setComponent(i, curl / 2.08);
+          else h.uniforms.uFlex4.value = curl / 2.08;
         }
-
-        const active = strike?.finger ?? h.activeFinger;
-        const color = strike?.color ?? h.glowColor;
+        h.shadowDigit = shadowDigit;
+        h.pressure = pressure;
+        const active = h.activeFinger;
         h.uniforms.uGlowWeights03.value.set(
-          Number(active === "pinky"),
-          Number(active === "ring"),
-          Number(active === "middle"),
-          Number(active === "index")
+          Number(active === "pinky"), Number(active === "ring"), Number(active === "middle"), Number(active === "index")
         );
         h.uniforms.uGlowWeight4.value = Number(active === "thumb");
-        h.uniforms.uGlowColor.value.copy(color);
-        h.handRoot.updateMatrixWorld(true);
-        if (active) {
-          h.fingerBones[active].tipMarker.getWorldPosition(tipPosition);
-          h.haloSprite.position.copy(tipPosition);
-          h.haloMat.color.copy(color);
-          h.haloMat.opacity = themeName === "paper" ? .55 : .72;
-        } else {
-          h.haloMat.opacity = 0;
-        }
+        h.uniforms.uGlowColor.value.copy(h.glowColor);
       }
 
       renderer.render(scene, camera);
+      for (const h of Object.values(hands)) shadow(h, h.shadowDigit, h.pressure);
       if (moving) rafId = requestAnimationFrame(tick);
     }
 
@@ -928,58 +971,79 @@
         calibrate(keyElMap, rect);
       },
 
-      setPose(leftKey, rightKey, leftColor, rightColor) {
+      setPose(leftKey, rightKey, leftColor, rightColor, wpm) {
         if (!keyRects.size) return;
+        const start = performance.now();
+        const pace = clamp(((wpm || 0) - 35) / 65, 0, 1);
         for (const [side, key, color] of [["l", leftKey, leftColor], ["r", rightKey, rightColor]]) {
           const h = hands[side];
           const code = key?.dataset.code;
           h.activeFinger = key?.dataset.finger.slice(2);
           if (color) h.glowColor.set(color);
           if (!h.poses.has(code)) h.poses.set(code, buildPose(h, code, h.activeFinger));
-          h.target = h.poses.get(code);
+          const target = h.poses.get(code);
+          if (target === h.target) continue;
+          if (h.pads && !reducedMotion) {
+            h.motion = {
+              start, pace, duration: THREE.MathUtils.lerp(205, 100, pace), fromFar: h.target?.far, fromFinger: h.target?.active,
+              pads: Object.fromEntries(FINGER_ORDER.map(name => [name, h.pads[name].clone()])),
+              fingerRoll: h.fingerRoll.slice(),
+              wrist: {position: h.position.clone(), yaw: h.yaw, roll: h.roll}
+            };
+          } else h.motion = null;
+          h.target = target;
         }
         requestRender();
       },
 
-      press(key, color) {
-        if (reducedMotion || !keyRects.has(key.dataset.code)) return;
-        const [side, finger] = key.dataset.finger.split("-");
-        const h = hands[side];
-        const code = key.dataset.code;
-        if (!h.poses.has(code)) h.poses.set(code, buildPose(h, code, finger));
-        h.strike = { finger, pose: h.poses.get(code), start: performance.now(), color: new THREE.Color(color) };
+      press(key, shift, start = performance.now()) {
+        for (const h of Object.values(hands)) {
+          if (!key || reducedMotion) h.taps.clear();
+          else for (const stroke of h.taps.values()) stroke.releaseAt ??= start;
+        }
+        if (reducedMotion || !key) return;
+        for (const cap of [key, shift]) {
+          if (!cap || !keyRects.has(cap.dataset.code)) continue;
+          const [side, finger] = cap.dataset.finger.split("-");
+          const taps = hands[side].taps;
+          const previous = taps.get(finger);
+          taps.set(finger, { start, from: previous ? strikeAmount(previous, start) : 0 });
+        }
         requestRender();
       },
 
       setStyle(nextStyle) {
-        styleMode = nextStyle === "glass" ? "glass" : "skin";
+        styleMode = ["glass", "holo", "obsidian"].includes(nextStyle) ? nextStyle : "skin";
         for (const side of ["l", "r"]) {
           const h = hands[side];
-          h.colorMesh.material = styleMode === "glass" ? h.glassMat : h.skinMat;
+          h.colorMesh.material = styleMode === "skin" ? h.skinMat : h.glassMat;
         }
         this.applyThemeVisuals();
       },
 
       setTheme(nextTheme) {
-        themeName = ["noir", "abyss", "paper"].includes(nextTheme) ? nextTheme : "noir";
+        themeName = ["abyss", "paper"].includes(nextTheme) ? nextTheme : "abyss";
         this.applyThemeVisuals();
       },
 
       applyThemeVisuals() {
         const isPaper = themeName === "paper";
-        const isGlass = styleMode === "glass";
-        const glassRimHex = isPaper ? 0x2e6fff : themeName === "abyss" ? 0x6ee7b7 : 0xcce4ff;
+        const isGlass = styleMode !== "skin";
+        const tints = { holo: 0x22dce8, obsidian: 0x8489c6 };
+        const tint = tints[styleMode];
+        const glassRimHex = tint ?? (isPaper ? 0x2e6fff : 0x6ee7b7);
         for (const side of ["l", "r"]) {
           const h = hands[side];
-          h.skinMat.opacity = isPaper ? 0.46 : 0.52;
-          h.glassMat.opacity = isPaper ? 0.34 : 0.37;
-          h.glassMat.color.setHex(isPaper ? 0x5c7ca8 : 0xbdd4f7);
+          h.skinMat.opacity = isPaper ? 0.48 : 0.51;
+          h.glassMat.opacity = isPaper ? 0.48 : 0.49;
+          h.glassMat.color.setHex(tint ?? (isPaper ? 0x5c7ca8 : 0xbdd4f7));
           h.glassMat.roughness = isPaper ? 0.16 : 0.18;
           h.uniforms.uRimColor.value.setHex(glassRimHex);
+          h.uniforms.uGlassTone.value = isPaper ? .65 : 1;
         }
-        rimLight.color.setHex(isGlass ? (isPaper ? 0x2e6fff : 0x64d2ff) : 0xffeedd);
-        rimLight.intensity = isGlass ? 0.92 : 0.35;
-        underLight.color.setHex(themeName === "abyss" ? 0x00ff88 : isPaper ? 0x2e6fff : 0xfe0345);
+        rimLight.color.setHex(isGlass ? tint ?? (isPaper ? 0x2e6fff : 0x64d2ff) : 0xffeedd);
+        rimLight.intensity = isGlass ? 0.51 : 0.28;
+        underLight.color.setHex(isPaper ? 0x2e6fff : 0x00ff88);
         underLight.intensity = isGlass ? (isPaper ? 0.28 : 0.48) : 0.18;
         requestRender();
       },
@@ -998,11 +1062,10 @@
           h.skinMat.dispose();
           h.glassMat.dispose();
           h.depthMat.dispose();
-          h.haloMat.dispose();
+          h.shadow.remove();
         }
         textures.l.dispose();
         textures.r.dispose();
-        glowSpriteTex.dispose();
         studioEnvTarget?.dispose();
         renderer.dispose();
         canvas.remove();
@@ -1010,5 +1073,5 @@
     };
   }
 
-  window.Typero3DHands = { createEngine };
+  window.Typero3DHands = { createEngine, contactMs: TAP_CONTACT_MS, tapMs: TAP_END_MS };
 })();

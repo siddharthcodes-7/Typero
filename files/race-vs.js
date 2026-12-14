@@ -9,7 +9,7 @@
   const language = $("race-language");
   const lethalToggle = $("raceLethalToggle");
   const scoreButtons = [...document.querySelectorAll("[data-race-scores]")];
-  const themes = ["noir", "abyss", "paper"];
+  const themes = ["abyss", "paper"];
   const languages = ["Python", "JavaScript", "C++", "Java"];
   const words = [
     "A good tool makes the next step clear. Put the important information where people can see it, then give them enough room to make a decision. Details matter most when they help someone finish a real task.",
@@ -105,7 +105,9 @@
   let historyMemory = [];
   let channel;
   let socket;
-  try { channel = new BroadcastChannel("typero-race-vs"); } catch {}
+  let cloudRoom;
+  const incomingRoom = new URLSearchParams(location.search).get("room")?.toUpperCase();
+  let roomCode = /^[A-Z]{4}$/.test(incomingRoom || "") ? incomingRoom : "";
   try {
     if (typeof window.TYPERO_RACE_WS_URL === "string" && window.TYPERO_RACE_WS_URL) {
       const url = new URL(window.TYPERO_RACE_WS_URL);
@@ -114,9 +116,41 @@
   } catch {}
 
   function broadcast(payload) {
-    const packet = { protocol, from: id, ...payload };
+    const packet = { ...payload, protocol, from: id, room: roomCode };
     channel?.postMessage(packet);
+    cloudRoom?.send(packet);
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(packet));
+  }
+
+  function connectRoom() {
+    channel?.close();
+    cloudRoom?.close();
+    const topic = roomCode ? "typero-room-" + roomCode : "typero-race-vs";
+    try { channel = new BroadcastChannel(topic); } catch { channel = null; }
+    channel?.addEventListener("message", event => receive(event.data));
+    cloudRoom = roomCode ? TyperoCloud.room(roomCode, receive, () => broadcast({type:"room-hello"})) : null;
+    $("race-invite").hidden = $("race-leave-room").hidden = !roomCode;
+    $("invite-url").hidden = true;
+    $("race-room").value = roomCode;
+    $("private-status").textContent = roomCode ? "Private track · " + roomCode : "Open lobby";
+    if (roomCode) broadcast({type:"room-hello"});
+  }
+
+  function changeRoom(code) {
+    readyLobby();
+    roomCode = code;
+    const url = new URL(location.href);
+    if (code) url.searchParams.set("room",code);
+    else url.searchParams.delete("room");
+    history.replaceState(history.state,"",url);
+    connectRoom();
+  }
+
+  function syncGarage() {
+    const car = TyperoProgress.selected("car");
+    const trail = TyperoProgress.selected("trail");
+    lanes[0].lane.style.setProperty("--car",car.color);
+    lanes[0].lane.style.setProperty("--trail",trail?.color || car.color);
   }
 
   function setStatus(text, count = "") {
@@ -131,7 +165,8 @@
     phase = next;
     document.body.dataset.racePhase = next;
     const locked = next !== "idle" && next !== "finished";
-    for (const control of [...modeButtons, language, lethalToggle, $("race-new")]) control.disabled = locked;
+    for (const control of [...modeButtons, language, lethalToggle, $("race-new"), $("race-private"),
+      $("race-leave-room"), ...$("race-join").querySelectorAll("button,input")]) control.disabled = locked;
     input.disabled = next !== "racing";
     input.readOnly = input.disabled;
     $("race-start-label").textContent = next === "finished" ? "Start New Race" : "Start Race";
@@ -145,8 +180,19 @@
     $("race-lethal-badge").hidden = !enabled;
   }
 
+  function applyRaceMode(key) {
+    mode = key === "words" ? key : "code";
+    if (mode === "code") language.value = key;
+    language.hidden = mode !== "code";
+    for (const choice of modeButtons) choice.setAttribute("aria-pressed",String(choice.dataset.raceMode===mode));
+  }
+
+  function shareSettings() {
+    if (roomCode) broadcast({type:"room-settings", mode:raceMode(), lethal:lethalMode});
+  }
+
   function applyTheme(value) {
-    const theme = themes.includes(value) ? value : "noir";
+    const theme = themes.includes(value) ? value : "abyss";
     document.documentElement.dataset.theme = theme;
     document.querySelector('input[name="theme"][value="' + theme + '"]').checked = true;
   }
@@ -320,7 +366,7 @@
     const grid = [local, ...members.filter(member => member !== local), ...botRacers(packet).map(makeRacer)];
     race = {
       key: packet.key, text: packet.text, lethal: packet.lethal, local, grid,
-      packet, startAt, ended: false
+      packet, startAt, ended: false, telemetry: TyperoAnalytics.session()
     };
     search = null;
     setPhase("countdown");
@@ -364,6 +410,7 @@
     input.removeAttribute("aria-invalid");
     $("race-podium").hidden = true;
     $("race-disable-lethal").hidden = true;
+    $("race-share").replaceChildren();
     $("race-again-label").textContent = "Race Again";
     $("race-clock").textContent = "0:00";
     $("race-wpm").textContent = "0";
@@ -438,7 +485,19 @@
   }
 
   function receive(packet) {
-    if (!packet || packet.protocol !== protocol || !isId(packet.from) || packet.from === id) return;
+    if (!packet || packet.protocol !== protocol || !isId(packet.from) || packet.from === id ||
+        (packet.room ?? "") !== roomCode) return;
+    if (roomCode && packet.type === "room-hello" && (phase === "idle" || phase === "search")) {
+      shareSettings();
+      return;
+    }
+    if (roomCode && packet.type === "room-settings" && phase === "idle" &&
+        supportedMode(packet.mode) && typeof packet.lethal === "boolean") {
+      applyRaceMode(packet.mode);
+      setLethal(packet.lethal);
+      readyLobby();
+      return;
+    }
     if (packet.type === "withdraw" && isId(packet.ticket) &&
         search?.candidates.get(packet.from)?.ticket === packet.ticket) {
       search.candidates.delete(packet.from);
@@ -486,7 +545,6 @@
     } else if (packet.count === race.text.length) peer.done = packet.elapsed;
   }
 
-  channel?.addEventListener("message", event => receive(event.data));
   socket?.addEventListener("message", event => {
     if (typeof event.data !== "string" || event.data.length > 8000) return;
     try { receive(JSON.parse(event.data)); } catch {}
@@ -526,6 +584,9 @@
   function paintRace(elapsed) {
     const local = race.local;
     if (local.done == null && !local.crashed) local.wpm = wpm(local.count, elapsed);
+    if (!local.result && !local.crashed) {
+      TyperoAnalytics.sample(race.telemetry, elapsed/1000, local.wpm, wpm(attempts,elapsed));
+    }
     advanceBots(elapsed);
     rankGrid();
     race.grid.forEach((racer, i) => paintLane(i, racer));
@@ -538,6 +599,7 @@
       local.savedPlace = local.place;
       $("race-result").textContent = ordinal(local.place) + " place";
       saveResult(race, local);
+      if (race.lethal) TyperoProgress.lethalWin(race.key,local.place===1);
     }
   }
 
@@ -632,6 +694,10 @@
     announceProgress(elapsed, true);
     paintRace(elapsed);
     saveResult(race, local);
+    TyperoAnalytics.sample(race.telemetry,elapsed/1000,local.wpm,wpm(attempts,elapsed));
+    const result=TyperoAnalytics.finish(race.telemetry,{id:race.key+"-"+id,wpm:local.wpm,accuracy:local.accuracy,
+      streak:TyperoProgress.getStats().streak,mode:"Lethal Race · DNF"});
+    $("race-share").replaceChildren(TyperoShare.button(result));
     showPodium();
   }
 
@@ -645,12 +711,15 @@
     while (tail < value.length - earliest && tail < previousInput.length - earliest &&
         value[value.length - 1 - tail] === previousInput[previousInput.length - 1 - tail]) tail++;
     const end = race.lethal && invalid ? count + 1 : value.length - tail;
+    const elapsed = clamp(Math.round(performance.now() - race.startAt), 0, maxRaceMs);
     for (let i = earliest; i < end; i++) {
+      const expected = race.text[i];
+      if (expected) TyperoAnalytics.press(race.telemetry,expected,value[i]===expected,elapsed,
+        race.text.slice(Math.max(0,i-1),Math.max(2,i+1)));
       attempts++;
       if (value[i] !== race.text[i]) mistakes++;
     }
     previousInput = value;
-    const elapsed = clamp(Math.round(performance.now() - race.startAt), 0, maxRaceMs);
     const local = race.local;
     local.count = count;
     local.accuracy = attempts ? Math.round((attempts - mistakes) * 100 / attempts) : 100;
@@ -665,6 +734,11 @@
     } else if (value === race.text) {
       local.done = Math.max(100, elapsed);
       local.date = Date.now();
+      TyperoAnalytics.sample(race.telemetry,elapsed/1000,local.wpm,wpm(attempts,elapsed));
+      local.result = TyperoAnalytics.finish(race.telemetry,TyperoProgress.record({id:race.key+"-"+id,wpm:local.wpm,accuracy:local.accuracy,
+        mode:race.packet.mode+" · "+(race.lethal?"Lethal Race":"Race VS")}));
+      TyperoCloud.submitScore(local.result);
+      $("race-share").replaceChildren(TyperoShare.button(local.result));
       setPhase("finished");
       setStatus("Finished");
       announceProgress(local.done, true);
@@ -689,27 +763,65 @@
   lethalToggle.addEventListener("click", () => {
     setLethal(!lethalMode);
     readyLobby();
+    shareSettings();
   });
   $("race-disable-lethal").addEventListener("click", () => {
     setLethal(false);
     readyLobby();
+    shareSettings();
     $("race-new").focus();
   });
   for (const button of modeButtons) button.addEventListener("click", () => {
     if (mode === button.dataset.raceMode) return;
-    mode = button.dataset.raceMode;
-    language.hidden = mode !== "code";
-    for (const choice of modeButtons) choice.setAttribute("aria-pressed", String(choice === button));
+    applyRaceMode(button.dataset.raceMode === "words" ? "words" : language.value);
     readyLobby();
+    shareSettings();
   });
-  language.addEventListener("change", readyLobby);
+  language.addEventListener("change", () => { readyLobby(); shareSettings(); });
+  $("race-private").addEventListener("click",()=>{
+    const code=Array.from(crypto.getRandomValues(new Uint8Array(4)),n=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[n%26]).join("");
+    changeRoom(code);
+  });
+  $("race-join").addEventListener("submit",event=>{
+    event.preventDefault();
+    const code=$("race-room").value.trim().toUpperCase();
+    if (/^[A-Z]{4}$/.test(code)) changeRoom(code);
+  });
+  $("race-leave-room").addEventListener("click",()=>changeRoom(""));
+  $("race-invite").addEventListener("click",async()=>{
+    try { await navigator.clipboard.writeText(location.href); $("private-status").textContent="Invite copied · "+roomCode; }
+    catch {
+      const field=$("invite-url");
+      field.hidden=false;field.value=location.href;field.select();
+      $("private-status").textContent="Copy the selected invite link.";
+    }
+  });
+  let boardVersion=0;
+  async function showGlobal(daily) {
+    const version=++boardVersion, notice=$("cloud-board-status"), scores=$("cloud-board-scores");
+    $("cloud-rank-day").setAttribute("aria-pressed",String(daily));
+    $("cloud-rank-all").setAttribute("aria-pressed",String(!daily));
+    scores.replaceChildren();
+    notice.textContent=TyperoCloud.configured?"Loading scores…":"Global scores are available when Supabase is configured.";
+    if(!TyperoCloud.configured)return;
+    const entries=await TyperoCloud.leaderboard(daily);
+    if(version!==boardVersion)return;
+    notice.textContent=entries ? (entries.length ? "" : "No scores in this period.") : "Global scores are unavailable.";
+    for(const entry of entries||[]){
+      const row=document.createElement("li");
+      row.textContent="@"+entry.display_name+" · "+entry.wpm+" WPM · "+entry.accuracy+"% · "+entry.mode;
+      scores.append(row);
+    }
+  }
+  $("cloud-rank-day").addEventListener("click",()=>showGlobal(true));
+  $("cloud-rank-all").addEventListener("click",()=>showGlobal(false));
   for (const button of scoreButtons) button.addEventListener("click", () => {
     scoreView = button.dataset.raceScores;
     for (const choice of scoreButtons) choice.setAttribute("aria-pressed", String(choice === button));
     showScores();
   });
   document.addEventListener("keydown", event => {
-    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
+    if (document.querySelector("dialog[open]") || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
     if (event.key === "Escape" && phase !== "idle") {
       event.preventDefault();
       readyLobby();
@@ -727,14 +839,21 @@
   window.addEventListener("storage", event => {
     if (event.key === "typero.theme") applyTheme(event.newValue);
     if (event.key === historyKey || event.key === "typero.username") showScores();
-    if (event.key === "typero.username") $("race-handle").textContent = "@" + username();
+    if (event.key === "typero.username") $("typeroUserBadge").textContent = "@" + username();
+    if (event.key === "typero.garage.v1") syncGarage();
   });
   window.addEventListener("pagehide", leaveRace);
   window.addEventListener("pageshow", event => { if (event.persisted) readyLobby(); });
-  $("race-handle").textContent = "@" + username();
+  $("typeroUserBadge").textContent = "@" + username();
   applyTheme(document.documentElement.dataset.theme);
   showScores();
   setLethal(false);
   readyLobby();
+  connectRoom();
+  syncGarage();
+  showGlobal(true);
+  window.addEventListener("typero:save",event=>{
+    if(event.detail==="typero.garage.v1")syncGarage();
+  });
   setInterval(tick, 90);
 })();

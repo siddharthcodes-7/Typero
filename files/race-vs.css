@@ -201,7 +201,7 @@
   width: 30px;
   top: 55%;
   height: 3px;
-  background: linear-gradient(90deg, transparent, var(--car));
+  background: linear-gradient(90deg, transparent, var(--trail, var(--car)));
   opacity: .65;
 }
 .race-lane[data-status="waiting"] .lane-car { opacity: .22; }

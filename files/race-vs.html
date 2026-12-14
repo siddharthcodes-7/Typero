@@ -1,15 +1,17 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="noir">
+<html lang="en" data-theme="abyss">
 <head>
+  <script src="js/theme.js"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Race VS · Typero</title>
   <script>
     try {
-      const theme = localStorage.getItem("typero.theme");
-      if (["noir", "abyss", "paper"].includes(theme)) document.documentElement.dataset.theme = theme;
       if (!(localStorage.getItem("typero.username") || "").trim()) {
-        location.replace("./welcome.html?next=race-vs.html");
+        const params = new URLSearchParams({ next: "race-vs.html" });
+        const room = new URLSearchParams(location.search).get("room");
+        if (/^[a-zA-Z]{4}$/.test(room || "")) params.set("room", room);
+        location.replace("./welcome.html?" + params);
       }
     } catch {}
   </script>
@@ -20,24 +22,18 @@
   <link rel="apple-touch-icon" href="./assets/logo/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="race-vs.css">
+  <link rel="stylesheet" href="css/sidebar.css">
+  <script src="js/progression.js" defer></script>
+  <script src="js/cloud-config.js" defer></script>
+  <script src="js/cloud-sync.js" defer></script>
+  <script src="js/sidebar.js" defer></script>
+  <script src="js/analytics.js" defer></script>
+  <script src="js/share-card.js" defer></script>
   <script src="snippets.js" defer></script>
   <script src="race-vs.js" defer></script>
 </head>
 <body class="race-page">
-  <header class="race-nav">
-    <a class="brand" href="./index.html" aria-label="Typero home"><img src="./assets/logo/glass-128.webp" alt="" class="brand__logo" width="28" height="28"><span>typero</span><i class="brand__caret" aria-hidden="true"></i></a>
-    <nav class="race-links" aria-label="Practice modes">
-      <a href="./index.html">Typing Test</a>
-      <a href="./hand-gesture.html">Hand Gesture</a>
-    </nav>
-    <a class="user-badge" id="race-handle" href="./welcome.html?edit=1&amp;next=race-vs.html" aria-label="Change username"></a>
-    <fieldset class="theme-switch">
-      <legend>Theme</legend>
-      <label title="Noir"><input type="radio" name="theme" value="noir" aria-label="Noir"><i class="swatch" style="--sw-bg:#060304;--sw-ac:#ef233c"></i><span>Noir</span></label>
-      <label title="Abyss"><input type="radio" name="theme" value="abyss" aria-label="Abyss"><i class="swatch" style="--sw-bg:#0a0a0f;--sw-ac:#00ff88"></i><span>Abyss</span></label>
-      <label title="Paper"><input type="radio" name="theme" value="paper" aria-label="Paper"><i class="swatch" style="--sw-bg:#fafaf8;--sw-ac:#2e6fff"></i><span>Paper</span></label>
-    </fieldset>
-  </header>
+    <header class="platform-header" data-page="race-vs"></header>
 
   <main class="race-main">
     <section class="race-heading" aria-labelledby="race-title">
@@ -57,6 +53,18 @@
       </div>
     </section>
 
+    <section class="private-track" aria-label="Private friend lobby">
+      <button type="button" class="platform-button" id="race-private">Create Private Track</button>
+      <form id="race-join">
+        <label for="race-room">Room code<input id="race-room" name="room" maxlength="4" pattern="[A-Za-z]{4}" autocomplete="off" placeholder="ABCD" required></label>
+        <button type="submit" class="platform-button">Join Room</button>
+      </form>
+      <button type="button" class="platform-button" id="race-invite" hidden>Copy Invite Link</button>
+      <button type="button" class="platform-button" id="race-leave-room" hidden>Leave Room</button>
+      <button type="button" class="platform-button" id="race-garage">Garage & Skins</button>
+      <input id="invite-url" type="url" aria-label="Invite link" readonly hidden>
+      <p id="private-status" role="status">Open lobby</p>
+    </section>
     <section class="race-circuit" aria-label="Race and typing area">
       <header class="start-bar">
         <div class="start-state">
@@ -90,6 +98,7 @@
         <div class="podium-actions">
           <button type="button" class="race-button race-button--primary" id="race-again"><span id="race-again-label">Race Again</span> <kbd>Enter</kbd></button>
           <button type="button" class="race-button" id="race-disable-lethal" hidden>Disable Lethal Mode</button>
+          <div id="race-share"></div>
           <a href="./index.html">Back to Typing Test</a>
         </div>
       </section>
@@ -108,6 +117,15 @@
         <thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col">WPM</th><th scope="col">Accuracy</th><th scope="col">When</th></tr></thead>
         <tbody id="race-scores"></tbody>
       </table>
+    </section>
+    <section class="cloud-board" id="global-leaderboard" aria-labelledby="cloud-board-heading">
+      <h2 id="cloud-board-heading">Global Leaderboard</h2>
+      <div class="race-segments" role="group" aria-label="Global ranking period">
+        <button type="button" id="cloud-rank-day" aria-pressed="true">Daily</button>
+        <button type="button" id="cloud-rank-all" aria-pressed="false">All-Time</button>
+      </div>
+      <p id="cloud-board-status" role="status"></p>
+      <ol id="cloud-board-scores"></ol>
     </section>
   </main>
 

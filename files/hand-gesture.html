@@ -1,14 +1,11 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="noir">
+<html lang="en" data-theme="abyss">
 <head>
+  <script src="js/theme.js"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Coding hand practice · Typero</title>
   <script>
-    try {
-      const theme = localStorage.getItem("typero.theme");
-      if (["noir", "abyss", "paper"].includes(theme)) document.documentElement.dataset.theme = theme;
-    } catch {}
     try {
       var user = (localStorage.getItem("typero.username") || "").trim();
       if (!user) {
@@ -27,38 +24,36 @@
     integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"
     integrity="sha384-g4NTh/Iv5PPU4xPyhEWqPcwtNXOvdaDI8LLnyYfyNZOjKJeYQyjzQ9X5275eBjpt" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="css/sidebar.css">
+  <script src="js/progression.js" defer></script>
+  <script src="js/cloud-config.js" defer></script>
+  <script src="js/cloud-sync.js" defer></script>
+  <script src="js/sidebar.js" defer></script>
+  <script src="js/analytics.js" defer></script>
   <script src="snippets.js" defer></script>
   <script src="hand-3d.js" defer></script>
+  <script src="data/course-curriculum.js" defer></script>
   <script src="hand-gesture.js" defer></script>
+  <script src="js/course.js" defer></script>
 </head>
 <body>
   <div class="practice">
-    <header class="bar">
-      <div class="bar__left">
-        <a class="brand" href="./index.html" aria-label="Typero home"><img src="./assets/logo/glass-128.webp" alt="" class="brand__logo" width="28" height="28"><span>typero</span><i class="brand__caret" aria-hidden="true"></i></a>
-        <a class="user-badge" id="typeroUserBadge" href="./welcome.html?edit=1&amp;next=hand-gesture.html" title="Change username" hidden></a>
-        <a class="back" href="./index.html">← Back to Typing Test</a>
-        <a class="btn-race-nav" href="./race-vs.html" aria-label="Race VS" title="Race VS">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path d="M5 21V4m0 1c5-5 10 5 15 0v10c-5 5-10-5-15 0"/>
-          </svg>
-          <span>Race VS</span>
-        </a>
+    <header class="platform-header" data-page="hand-gesture"></header>
+    <section id="course-hub" aria-label="Hand Gesture Course"></section>
+    <main id="practice-view" hidden>
+      <div class="practice-toolbar">
+        <button type="button" class="platform-button" id="course-back">← Course roadmap</button>
+        <div id="course-task-heading"></div>
+        <div id="course-live" aria-label="Live practice statistics">0 WPM · 100%</div>
       </div>
-      <fieldset class="theme-switch">
-        <legend>Theme</legend>
-        <label><input type="radio" name="theme" value="noir"><i class="swatch" style="--sw-bg:#060304;--sw-ac:#ef233c"></i><span>Noir</span></label>
-        <label><input type="radio" name="theme" value="abyss"><i class="swatch" style="--sw-bg:#0a0a0f;--sw-ac:#00ff88"></i><span>Abyss</span></label>
-        <label><input type="radio" name="theme" value="paper"><i class="swatch" style="--sw-bg:#fafaf8;--sw-ac:#2e6fff"></i><span>Paper</span></label>
-      </fieldset>
+      <p id="course-feedback" role="status" hidden></p>
+      <button type="button" class="platform-button" id="course-retry" hidden>Retry task</button>
       <div class="languages" role="group" aria-label="Practice language">
         <button aria-pressed="true">Python</button>
         <button aria-pressed="false">JavaScript</button>
         <button aria-pressed="false">C++</button>
         <button aria-pressed="false">Java</button>
       </div>
-    </header>
-    <main>
       <h1 class="sr-only">Learn Coding Hand Gesture</h1>
       <div id="lesson" tabindex="0" role="region" aria-label="Code practice. Type the highlighted character. Escape restarts."></div>
       <div class="controls">

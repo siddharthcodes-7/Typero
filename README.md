@@ -1,10 +1,23 @@
 # Typero
-Typero is a minimalist typing practice web app for programmers built around real LeetCode solutions in Python, JS, C++, and Java. Features auto-indentation, custom Time &amp; Lines modes, live WPM/accuracy stats, missed-symbol tracking, and instant AMOLED Black &amp; Liquid Glass themes.
+Typero is a vanilla JavaScript typing platform for words and code in Python, JavaScript, C++, and Java. Serve the repository with `python -m http.server 3000` and open [Typero](http://localhost:3000/files/index.html). Open the sidebar with **Ctrl+B** and choose **Abyss** or **Paper** under Appearance.
+
+## Practice and progression
+
+- The Hand Gesture Course has 29 units and 435 tasks. Regular tasks require 90% accuracy, and each unit ends with a 92% mastery checkpoint. Complete an achievement to print its certificate or save it as a PDF. **Free Code Practice** opens the snippet trainer with the same 3D hands.
+- **Analytics & Heatmap** shows net and raw WPM, consistency, errors, and missed bigrams. **Weak Keys** draws words or code lines from the selected language and difficulty, prioritizing matches for your problem keys when the corpus contains them.
+- Completed runs build the Daily Streak. Peak WPM and Lethal wins unlock cars, trails, and hand materials in **Garage & Skins**. Use **Share Result Card** after a test or race to copy or download a 1200 × 630 PNG.
 
 ## Race VS
 
-Run `python -m http.server 3000` from the repo root, then open [Race VS](http://localhost:3000/files/race-vs.html). Choose Words or a code language and press **Start Race**. To race another tab on the same origin, choose the same passage type, language, and Lethal setting in both tabs, then press Start Race in each. Open lanes fill with bots marked **BOT**.
+Open [Race VS](http://localhost:3000/files/race-vs.html), choose Words or a code language, and press **Start Race**. Use **Create Private Track** to get a four-letter room code and invite link. Friends can open the invite or enter the code, then press **Start Race** during the same countdown. Open lanes fill with bots marked **BOT**.
 
 You can fill an open lane during the countdown if you start soon after the host. Lethal Mode ends your run after the first typo and saves it as **DNF (Lethal)**. Best WPM and the Hall of Fame use completed races. The leaderboard saves results in the current browser.
 
-For cross-device races, set `window.TYPERO_RACE_WS_URL` to your WebSocket relay URL before `files/race-vs.js` loads. The relay should forward JSON text messages with `protocol: "typero-race-v1"` unchanged to the other connected Race VS clients. Use `wss://` on HTTPS deployments. This protocol is for casual races and trusts client-reported scores. The static app includes no relay or shared score database.
+Private tracks work across tabs on the same origin. Supabase Realtime enables private tracks across devices. Deployments with an existing WebSocket relay can still set `window.TYPERO_RACE_WS_URL` before `race-vs.js` loads. The relay forwards JSON messages with `protocol: "typero-race-v1"` to its other clients. Use `wss://` on HTTPS deployments.
+
+## Optional Supabase setup
+
+1. Run [cloud/typero.sql](cloud/typero.sql) in your project's SQL editor to create the progress tables, score table, and row-level policies.
+2. Set `url` and `anonKey` in [files/js/cloud-config.js](files/js/cloud-config.js) using your project URL and a public publishable or `anon` key. With blank values, practice, progression, and same-origin races use browser storage and BroadcastChannel.
+3. Enable GitHub, Google, or both in Supabase Auth and allow your deployed Typero page URLs under **Redirect URLs**. Use **Account / Cloud Sync** in the sidebar to sign in. Signed-in sessions sync the username, streak, course progress, telemetry, and scores. [Supabase redirect URL setup](https://supabase.com/docs/guides/auth/redirect-urls)
+4. Allow public Realtime channels if you want room codes to work across devices. A room code identifies a casual race, and global scores use client-reported results. Daily rankings reset at midnight UTC. [Supabase Realtime protocol](https://supabase.com/docs/guides/realtime/protocol)

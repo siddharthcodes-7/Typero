@@ -37,7 +37,7 @@
   const keys = new Map();
   const legends = new Map();
   const targets = new Map();
-  const flashes = new Map();
+  let missedKey, missedTimer;
 
   const ZONE_COLORS = {
     pinky:  "#f43f5e",
@@ -55,7 +55,7 @@
       return ZONE_COLORS[fName] || "#10b981";
     }
     const themeName = document.documentElement.dataset.theme;
-    return themeName === "abyss" ? "#00f5a0" : themeName === "paper" ? "#2e6fff" : "#ff4d6d";
+    return themeName === "paper" ? "#2e6fff" : "#00f5a0";
   }
 
   function buildKeyboard() {
@@ -74,6 +74,9 @@
         const finger = assigned || Object.keys(assignments).find(name => assignments[name].includes(char));
         const key = document.createElement("span");
         key.className = "kb__key";
+        const bevel = document.createElement("span");
+        bevel.className = "key-bevel";
+        key.append(bevel);
         key.style.gridColumnEnd = "span " + width;
         key.dataset.code = physical;
         key.dataset.finger = finger;
@@ -108,12 +111,12 @@
 
   let engine3D = null;
   let target;
-  let tapTimer;
-  let tappedKey;
+  let editingKey;
+  const keyPresses = new Map();
 
   function init3DHands() {
     if (!window.Typero3DHands) return;
-    engine3D = window.Typero3DHands.createEngine(overlay);
+    engine3D = window.Typero3DHands.createEngine(overlay, keyboard);
     if (!engine3D) return;
     let savedStyle = "skin";
     try {
@@ -128,10 +131,11 @@
 
   function applyHandStyle(style) {
     const next = style === "glass" ? "glass" : "skin";
+    const material = next === "glass" ? TyperoProgress.selected("hand") : null;
     toggleStyle.dataset.style = next;
     toggleStyle.setAttribute("aria-pressed", String(next === "glass"));
-    toggleStyle.querySelector("span").textContent = next === "glass" ? "Glass" : "Skin";
-    engine3D?.setStyle(next);
+    toggleStyle.querySelector("span").textContent = material?.label || (next === "glass" ? "Glass" : "Skin");
+    engine3D?.setStyle(material?.id || next);
   }
 
   function measure() {
@@ -142,14 +146,16 @@
 
   function pose() {
     if (!engine3D || toggleHands.getAttribute("aria-pressed") === "false") return;
-    const shift = target?.shift && keys.get(target.shift);
-    const activeLeft = [tappedKey, target?.key, shift].find(k => k?.dataset.finger.startsWith("l-")) || null;
-    const activeRight = [tappedKey, target?.key, shift].find(k => k?.dataset.finger.startsWith("r-")) || null;
+    const key = editingKey || target?.key;
+    const shift = editingKey ? null : target?.shift && keys.get(target.shift);
+    const activeLeft = [key, shift].find(k => k?.dataset.finger.startsWith("l-")) || null;
+    const activeRight = [key, shift].find(k => k?.dataset.finger.startsWith("r-")) || null;
     engine3D.setPose(
       activeLeft,
       activeRight,
       getSignalHex(activeLeft),
-      getSignalHex(activeRight)
+      getSignalHex(activeRight),
+      lessonRun?.interval ? 12000 / lessonRun.interval : 0
     );
   }
 
@@ -173,7 +179,7 @@
         scrollPositions.push({ left: Math.max(0, glyph.offsetLeft - lead), top });
       }
     }
-    if (pool && glyphs[position]) scrollToCharacter(true);
+    if (glyphs[position]) scrollToCharacter(true);
   }
 
   function scrollToCharacter(resized = false) {
@@ -191,18 +197,21 @@
   }
 
   let loadId = 0;
-  let errorTimer;
+  let courseTask;
+  let lessonRun;
+  let isFree = false;
   const next = document.getElementById("next");
   const names = { " ": "Space", "\n": "Enter", "\t": "Tab" };
   const instruction = document.createTextNode("");
   const label = document.createElement("strong");
 
   function showCharacter() {
-    currentGlyph?.classList.remove("current", "wrong");
+    currentGlyph?.classList.remove("current");
     currentGlyph = glyphs[position];
     const char = text[position];
     const previous = target;
     target = targets.get(char);
+    pose();
     if (previous?.key !== target?.key) {
       previous?.key.classList.remove("active");
       target?.key.classList.add("active");
@@ -215,7 +224,7 @@
     const action = char ? "Next line →" : "Next snippet →";
     if (next.textContent !== action) next.textContent = action;
     if (!char) {
-      coach.textContent = "Complete · Enter for the next snippet";
+      coach.textContent = courseTask ? "Task complete" : "Complete · Enter for the next snippet";
     } else {
       currentGlyph.classList.add("current");
       scrollToCharacter();
@@ -232,11 +241,9 @@
       if (instruction.data !== hint + " → ") instruction.data = hint + " → ";
       if (instruction.parentNode !== coach) coach.replaceChildren(instruction, label);
     }
-    pose();
   }
 
-  function moveTo(index, pressedKey) {
-    previewKey(pressedKey);
+  function moveTo(index) {
     const start = Math.min(position, index);
     const end = Math.max(position, index);
     for (let i = start; i < end; i++) glyphs[i].classList.toggle("typed", index > position);
@@ -244,19 +251,19 @@
     showCharacter();
   }
 
-  function renderSnippet() {
-    if (!pool?.items?.length) return;
-    previewKey();
-    const item = typeof nextSnippetFromPool === "function"
-      ? nextSnippetFromPool(pool, title)
-      : pool.items[0];
+  function renderSnippet(item) {
+    if (!item && !pool?.items?.length) return;
+    editingKey = null;
+    pressKeys();
+    item ||= nextSnippetFromPool(pool, title);
     title = item.title;
     text = item.code.trimEnd();
     position = 0;
     glyphs = [];
     currentLine = null;
     scrollLeft = 0;
-    const tokens = typeof tokenizeCode === "function" ? tokenizeCode(text, language) : [];
+    const tokens = isFree ? tokenizeCode(text, language) : [];
+    lessonRun = { start:0, keys:0, hits:0, done:false, telemetry:TyperoAnalytics.session() };
     const fragment = document.createDocumentFragment();
     let charIdx = 0;
     for (const line of text.split("\n")) {
@@ -297,109 +304,161 @@
       ? loadPool(name, "Easy")
       : Promise.resolve({ items: [] });
     loader.then(loaded => {
-      if (id !== loadId) return;
+      if (id !== loadId || !isFree) return;
       const valid = (loaded?.items || []).filter(entry => entry?.code && targets.get(entry.code[0]));
       pool = valid.length
         ? { items: valid, cursor: 0 }
         : (typeof getFallbackPool === "function" ? getFallbackPool(name) : { items: [] });
       renderSnippet();
     }).catch(() => {
-      if (id !== loadId) return;
+      if (id !== loadId || !isFree) return;
       pool = typeof getFallbackPool === "function" ? getFallbackPool(name) : { items: [] };
       renderSnippet();
     });
   }
 
-  function flash(key, wrong) {
+  function flashMiss(key) {
     if (!key) return;
-    const cls = wrong ? "missed" : "pressed";
-    const cell = legends.get(key);
-    const other = wrong ? "pressed" : "missed";
-    key.classList.remove(other);
-    cell.classList.remove(other);
-    key.classList.add(cls);
-    cell.classList.add(cls);
-    clearTimeout(flashes.get(key));
-    flashes.set(key, setTimeout(() => {
-      key.classList.remove(cls);
-      cell.classList.remove(cls);
-      flashes.delete(key);
-    }, wrong ? 170 : 95));
-    if (!wrong && toggleHands.getAttribute("aria-pressed") === "true") engine3D?.press(key, getSignalHex(key));
+    clearMiss();
+    missedKey = key;
+    key.classList.add("missed");
+    legends.get(key).classList.add("missed");
+    missedTimer = setTimeout(clearMiss, 160);
   }
 
-  function previewKey(key) {
-    clearTimeout(tapTimer);
-    tappedKey = toggleHands.getAttribute("aria-pressed") === "true" ? key : null;
-    if (!tappedKey) return;
-    tapTimer = setTimeout(() => {
-      tappedKey = null;
-      pose();
-    }, 180);
+  function clearMiss() {
+    if (!missedKey) return;
+    clearTimeout(missedTimer);
+    missedKey.classList.remove("missed");
+    legends.get(missedKey).classList.remove("missed");
+    missedKey = null;
+  }
+
+  function pressKeys(key, shift) {
+    clearMiss();
+    const start = performance.now();
+    if (toggleHands.getAttribute("aria-pressed") === "true") engine3D?.press(key, shift, start);
+    if (!key || reduced.matches) {
+      for (const animations of keyPresses.values()) for (const animation of animations) animation.cancel();
+      keyPresses.clear();
+      return;
+    }
+    const duration = window.Typero3DHands?.tapMs ?? 190;
+    const contact = (window.Typero3DHands?.contactMs ?? 60) / duration;
+    for (const cap of [key, shift]) {
+      if (!cap) continue;
+      const previous = keyPresses.get(cap);
+      const offset = previous ? new DOMMatrix(getComputedStyle(cap).transform).m42 : 0;
+      if (previous) for (const animation of previous) animation.cancel();
+      const animations = [];
+      for (const element of [cap, legends.get(cap)]) {
+        const animation = element.animate([
+          { transform: "translateY(" + offset + "px)", easing: "ease-in-out" },
+          { transform: "translateY(2px)", offset: contact, easing: "ease-out" },
+          { transform: "translateY(-.3px)", offset: .82, easing: "ease-in-out" },
+          { transform: "translateY(0)", offset: 1 }
+        ], duration);
+        animations.push(animation);
+      }
+      animations.push(cap.firstElementChild.animate([
+        { opacity: 1 }, { opacity: .16, offset: contact }, { opacity: 1 }
+      ], duration));
+      for (const animation of animations) animation.startTime = start;
+      keyPresses.set(cap, animations);
+      animations[0].onfinish = () => {
+        if (keyPresses.get(cap) === animations) keyPresses.delete(cap);
+      };
+    }
   }
 
   function practice(event) {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || document.querySelector("dialog[open]") ||
+        document.getElementById("practice-view").hidden ||
+        event.target.closest?.("button, input, select, a")) return;
     if (event.code === "Space" && !event.target.closest("button, input, a")) {
       event.preventDefault();
     }
-    if (!pool) return;
+    if (!lessonRun || (!courseTask && !pool)) return;
     if (event.key === "Escape") {
       event.preventDefault();
-      moveTo(0);
+      if (!courseTask || !lessonRun.done) renderSnippet({ title, code:text });
       return;
     }
     const physical = keys.get(event.code);
     if (event.key === "Shift" && physical === keys.get(target?.shift)) {
-      flash(physical);
+      if (!event.repeat) pressKeys(physical);
       return;
     }
     if (event.key === "Backspace") {
       event.preventDefault();
-      flash(physical);
-      if (position) moveTo(position - 1, physical);
+      if (lessonRun.done) return;
+      editingKey = keys.get("Backspace");
+      if (!event.repeat) pressKeys(editingKey);
+      if (position) moveTo(position - 1);
+      else pose();
       return;
     }
     if (position === text.length) {
-      if (event.key === "Enter") {
+      if (isFree && event.key === "Enter") {
         event.preventDefault();
-        flash(physical);
         renderSnippet();
+        pressKeys(physical);
       }
       return;
     }
-    const indent = event.key === "Tab" && !event.shiftKey && text[position] === " " &&
+    const indent = isFree && event.key === "Tab" && !event.shiftKey && text[position] === " " &&
       !text.slice(text.lastIndexOf("\n", position - 1) + 1, position).trim();
     if (event.key === "Tab" && (event.shiftKey || (!indent && text[position] !== "\t"))) return;
     const typed = event.key === "Enter" ? "\n" : event.key === "Tab" ? "\t" : event.key;
     if (typed.length !== 1) return;
     event.preventDefault();
     const correct = indent || typed === text[position];
-    flash(physical || (correct && target?.key), !correct);
+    if (!lessonRun.start) lessonRun.start = performance.now();
+    lessonRun.keys++;
+    if (correct) lessonRun.hits++;
+    const elapsed = performance.now() - lessonRun.start;
+    TyperoAnalytics.press(lessonRun.telemetry,text[position],correct,elapsed,text.slice(Math.max(0,position-1),Math.max(2,position+1)));
+    const accuracy = lessonRun.hits * 100 / lessonRun.keys;
+    const wpm = Math.round(lessonRun.hits * 12000 / Math.max(elapsed, 1000));
+    TyperoAnalytics.sample(lessonRun.telemetry,elapsed/1000,wpm,Math.round(lessonRun.keys*12000/Math.max(1000,elapsed)));
+    document.getElementById("course-live").textContent = wpm + " WPM · " + Math.round(accuracy) + "%";
     if (!correct) {
-      previewKey();
-      if (!reduced.matches) {
-        coach.classList.add("shake");
-        for (const animation of coach.getAnimations()) animation.currentTime = 0;
-      }
-      const glyph = glyphs[position];
-      glyph.classList.add("wrong");
-      clearTimeout(errorTimer);
-      errorTimer = setTimeout(() => glyph.classList.remove("wrong"), 220);
-      pose();
+      flashMiss(physical || targets.get(typed)?.key);
       return;
     }
+    editingKey = null;
+    const now = performance.now();
+    const gap = now - (lessonRun.lastHit ?? now);
+    if (gap > 0) {
+      const interval = Math.min(1000, Math.max(65, gap));
+      lessonRun.interval = gap > 1500 || !lessonRun.interval ? interval : lessonRun.interval * .65 + interval * .35;
+    }
+    lessonRun.lastHit = now;
+    pressKeys(physical || target?.key, event.shiftKey ? keys.get(target?.shift) : null);
     if (indent) {
-      moveTo(position + text.slice(position).match(/^ +/)[0].length, physical);
+      moveTo(position + text.slice(position).match(/^ +/)[0].length);
     } else {
       moveTo(position + 1);
+    }
+    if (position === text.length && !lessonRun.done) {
+      lessonRun.done = true;
+      const result={id:crypto.randomUUID?.() || Date.now().toString(36), wpm, accuracy, ms:elapsed, mode:"Hand Gesture"};
+      TyperoAnalytics.finish(lessonRun.telemetry,result);
+      if (courseTask) courseTask(result);
+      else TyperoProgress.record(result);
     }
   }
 
   document.addEventListener("keydown", practice);
-  coach.addEventListener("animationend", event => {
-    if (event.animationName === "shake") coach.classList.remove("shake");
+  function releaseEditingKey() {
+    if (!editingKey) return;
+    editingKey = null;
+    pose();
+  }
+  document.addEventListener("keyup", event => {
+    if (event.key === "Backspace") releaseEditingKey();
   });
+  window.addEventListener("blur", releaseEditingKey);
   toggleStyle.addEventListener("click", () => {
     const nextStyle = toggleStyle.dataset.style === "glass" ? "skin" : "glass";
     applyHandStyle(nextStyle);
@@ -422,7 +481,9 @@
   document.querySelectorAll(".languages button").forEach(button => {
     button.addEventListener("click", () => selectLanguage(button.textContent));
   });
-  document.getElementById("restart").addEventListener("click", () => { if (pool) moveTo(0); });
+  document.getElementById("restart").addEventListener("click", () => {
+    if (lessonRun && (!courseTask || !lessonRun.done)) renderSnippet({title,code:text});
+  });
   next.addEventListener("click", () => {
     if (!pool) return;
     const end = text.indexOf("\n", position);
@@ -430,11 +491,11 @@
     else moveTo(end + 1);
   });
   document.addEventListener("click", event => {
-    if (event.target.closest("button, .theme-switch")) lesson.focus({ preventScroll: true });
+    if (event.target.closest("#practice-view .actions button, .languages button")) lesson.focus({ preventScroll: true });
   });
 
   function theme(name) {
-    if (!["noir", "abyss", "paper"].includes(name)) return;
+    if (!["abyss", "paper"].includes(name)) return;
     document.documentElement.dataset.theme = name;
     document.querySelector('input[value="' + name + '"]').checked = true;
     engine3D?.setTheme(name);
@@ -460,10 +521,16 @@
   window.addEventListener("storage", event => {
     if (event.key === "typero.theme") theme(event.newValue);
     else if (event.key === "typero.username") syncUserBadge();
+    else if (event.key === "typero.garage.v1" && engine3D) applyHandStyle(toggleStyle.dataset.style);
+  });
+  window.addEventListener("typero:save", event => {
+    if (event.detail === "typero.garage.v1" && engine3D) {
+      const finish = TyperoProgress.selected("hand");
+      applyHandStyle(finish ? "glass" : toggleStyle.dataset.style);
+    }
   });
 
   buildKeyboard();
-  init3DHands();
   const boardResize = new ResizeObserver(measure);
   boardResize.observe(keyboard);
   boardResize.observe(overlay);
@@ -474,8 +541,28 @@
   });
   reduced.addEventListener("change", () => {
     engine3D?.setReducedMotion(reduced.matches);
+    if (reduced.matches) pressKeys();
     pose();
   });
   window.addEventListener("pagehide", () => engine3D?.destroy(), { once: true });
-  selectLanguage(language);
+  document.body.classList.add("platform-practice");
+  window.TyperoHandPractice = {
+    pause() { loadId++; courseTask = null; lessonRun = null; editingKey = null; pressKeys(); },
+    free(enabled) {
+      isFree = enabled;
+      next.hidden = !enabled;
+      document.querySelector(".languages").hidden = !enabled;
+      if (!engine3D) init3DHands();
+      measure();
+      if (enabled) { courseTask = null; selectLanguage(language); }
+    },
+    load(value, complete) {
+      loadId++;
+      pool = null;
+      courseTask = complete;
+      document.getElementById("course-live").textContent = "0 WPM · 100%";
+      renderSnippet({title:"Course task",code:value});
+      lesson.focus({preventScroll:true});
+    }
+  };
 })();

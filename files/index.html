@@ -1,30 +1,17 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="noir" data-state="idle">
+<html lang="en" data-theme="abyss" data-state="idle">
 <head>
+  <script src="js/theme.js"></script>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#060304" />
+  <meta name="theme-color" content="#0a0a0f" />
   <title>Typero — Real LeetCode Typing Practice</title>
-  <!-- Set the theme BEFORE first paint (no flash). Migrates the old theme choice once. -->
-  <script>
-    try {
-      var t = localStorage.getItem("typero.theme");
-      if (!t) {
-        var old = (localStorage.getItem("typero_theme") || "").toLowerCase();
-        t = /green|abyss|cyber|terminal|ui-3/.test(old) ? "abyss" : /blue|light|paper|pencil|ui-1/.test(old) ? "paper" : "noir";
-      }
-      document.documentElement.dataset.theme = t;
-      var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", t === "abyss" ? "#0a0a0f" : t === "paper" ? "#fafaf8" : "#060304");
-    } catch (e) {
-      document.documentElement.dataset.theme = "noir";
-    }
-  </script>
   <script>
     try {
       var user = (localStorage.getItem("typero.username") || "").trim();
       if (!user) {
-        window.location.replace("./welcome.html");
+        const weak = new URLSearchParams(location.search).get("mode") === "weak-keys";
+        window.location.replace(weak ? "./welcome.html?mode=weak-keys" : "./welcome.html");
       }
     } catch (e) {}
   </script>
@@ -39,6 +26,13 @@
   <link rel="icon" type="image/png" sizes="16x16" href="./assets/logo/favicon-16.png">
   <link rel="apple-touch-icon" href="./assets/logo/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="css/sidebar.css">
+  <script src="js/progression.js" defer></script>
+  <script src="js/cloud-config.js" defer></script>
+  <script src="js/cloud-sync.js" defer></script>
+  <script src="js/sidebar.js" defer></script>
+  <script src="js/analytics.js" defer></script>
+  <script src="js/share-card.js" defer></script>
 </head>
 <body>
   <div id="typeroIntroSplash" class="intro-splash" role="dialog" aria-modal="true" aria-label="Typero intro" hidden>
@@ -47,31 +41,7 @@
   </div>
   <div class="app">
     <!-- 1. header -->
-    <header class="bar chrome">
-      <a class="brand" href="./index.html" aria-label="typero home"><img src="./assets/logo/glass-128.webp" alt="" class="brand__logo" width="28" height="28"><span>typero</span><i class="brand__caret" aria-hidden="true"></i></a>
-      <a class="user-badge" id="typeroUserBadge" href="./welcome.html?edit=1" title="Change username" hidden></a>
-
-      <a class="btn-gesture-nav" href="./hand-gesture.html"
-        aria-label="Learn Coding Hand Gesture" title="Learn Coding Hand Gesture">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-          <rect x="2" y="5" width="20" height="14" rx="2"/>
-          <path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"/>
-        </svg>
-        <span>Learn Coding Hand Gesture</span>
-      </a>
-      <a class="btn-race-nav" href="./race-vs.html" aria-label="Race VS" title="Race VS">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path d="M5 21V4m0 1c5-5 10 5 15 0v10c-5 5-10-5-15 0"/>
-        </svg>
-        <span>Race VS</span>
-      </a>
-      <fieldset class="theme-switch">
-        <legend>Theme</legend>
-        <label><input type="radio" name="theme" value="noir" /><i class="swatch" style="--sw-bg:#060304;--sw-ac:#ef233c"></i><span>Noir</span></label>
-        <label><input type="radio" name="theme" value="abyss" /><i class="swatch" style="--sw-bg:#0a0a0f;--sw-ac:#00ff88"></i><span>Abyss</span></label>
-        <label><input type="radio" name="theme" value="paper" /><i class="swatch" style="--sw-bg:#fafaf8;--sw-ac:#2e6fff"></i><span>Paper</span></label>
-      </fieldset>
-    </header>
+    <header class="platform-header" data-page="index"></header>
 
     <!-- 2. test setup -->
     <section class="setup chrome" aria-label="Test setup">
@@ -91,6 +61,7 @@
         <button type="button" class="seg mode-btn active" data-mode="time" aria-pressed="true">Time</button>
         <button type="button" class="seg mode-btn" data-mode="lines" aria-pressed="false">Lines</button>
         <button type="button" class="seg mode-btn" data-mode="snippet" aria-pressed="false">Snippet</button>
+        <button type="button" class="seg mode-btn" data-mode="weak-keys" aria-pressed="false">Weak Keys</button>
       </div>
       <div id="mode-sub" class="setup__group" role="group" aria-label="Length"></div>
     </section>
@@ -132,6 +103,7 @@
     </footer>
   </div>
 
+  <section id="typero-analytics" class="analytics-panel" tabindex="-1" aria-label="Typing analytics"></section>
   <!-- Custom value modal for time / lines mode -->
   <div id="custom-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-card">

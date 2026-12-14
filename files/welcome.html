@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script src="js/theme.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Typero — Enter Your Username</title>
@@ -12,10 +13,14 @@
   <!-- Skip onboarding gate on returning visits unless explicitly editing (?edit=1) -->
   <script>
     function getNextUrl() {
-      var next = new URLSearchParams(window.location.search).get("next");
+      var params = new URLSearchParams(window.location.search);
+      var next = params.get("next");
       if (next === "hand-gesture.html" || next === "./hand-gesture.html") return "./hand-gesture.html";
-      if (next === "race-vs.html" || next === "./race-vs.html") return "./race-vs.html";
-      return "./index.html";
+      if (next === "race-vs.html" || next === "./race-vs.html") {
+        var room = params.get("room");
+        return "./race-vs.html" + (/^[A-Za-z]{4}$/.test(room || "") ? "?room=" + room.toUpperCase() : "");
+      }
+      return "./index.html" + (params.get("mode") === "weak-keys" ? "?mode=weak-keys" : "");
     }
 
     try {
@@ -327,6 +332,23 @@
       color: var(--ink-a);
       text-shadow: 0 0 12px rgba(45, 255, 126, 0.65), 0 1px 4px rgba(0, 0, 0, 0.9);
     }
+
+    [data-theme="paper"] {
+      --bg: #fafaf8;
+      --ink-a: #1849cb;
+      --ink-b: #141b2c;
+      --ink-dim: #536176;
+      --danger: #b42318;
+    }
+    [data-theme="paper"] #halftone-bg { filter: invert(1) hue-rotate(65deg); opacity: .4; }
+    [data-theme="paper"] .liquid-login-card { background: rgb(255 255 255 / .88); border-color: #cdd3df; }
+    [data-theme="paper"] .liquid-login-card.glass-fallback { box-shadow: 0 16px 45px rgb(23 42 76 / .16); }
+    [data-theme="paper"] .login-inner { background: rgb(255 255 255 / .9); border-radius: 14px; padding: 9px; }
+    [data-theme="paper"] .pass-field-wrap { background: #fff; border-color: #cdd3df; box-shadow: none; }
+    [data-theme="paper"] .pass-field-wrap:focus-within { border-color: var(--ink-a); }
+    [data-theme="paper"] #username-input::placeholder { color: var(--ink-dim); }
+    [data-theme="paper"] .submit-btn { background: #e5edff; border-color: #b6c9ff; }
+    [data-theme="paper"] .login-inner * { text-shadow: none; }
 
     /* ==========================================================================
        6. MOBILE & REDUCED MOTION
@@ -1172,6 +1194,7 @@
       usernameInput.disabled = true;
       try {
         localStorage.setItem(USERNAME_KEY, handle);
+        localStorage.setItem("typero.profile.v1", JSON.stringify({name:handle, updatedAt:Date.now()}));
       } catch (_) {}
 
       loginCard.classList.add("is-granted");

@@ -1,7 +1,7 @@
 /* ==========================================================================
    TYPERO — style.css   (replaces files/style.css)
-   One token contract, three themes: noir · abyss · paper.
-   Switch with <html data-theme="noir|abyss|paper">.
+   One token contract for Abyss and Paper.
+   Switch with <html data-theme="abyss|paper">.
    Typing state with <html data-state="idle|typing|done">.
    ========================================================================== */
 
@@ -17,49 +17,8 @@
   --font-code: "JetBrains Mono", ui-monospace, "SF Mono", Consolas, monospace;
 }
 
-/* NOIR — warm black, one red. Source: theme_2 (red noir). */
-:root,
-[data-theme="noir"] {
-  color-scheme: dark;
-  --font-ui: "Manrope", ui-sans-serif, system-ui, sans-serif;
-  --font-num: "Manrope", ui-sans-serif, system-ui, sans-serif;
-  --bg: #060304;
-  --bg-wash: radial-gradient(900px 460px at 50% -10%, rgb(239 35 60 / 0.18), transparent 70%);
-  --panel: #0b0607;
-  --panel-2: #0f090b;
-  --line: rgb(255 255 255 / 0.09);
-  --line-strong: rgb(255 255 255 / 0.18);
-  --hl: rgb(255 255 255 / 0.04);
-  --ink: #f6efef;
-  --ink-2: #bcabae;
-  --ink-3: #8a797e;
-  --accent: #ef233c;
-  --accent-hi: #ff5167;
-  --accent-ink: #ffffff;
-  --accent-soft: rgb(239 35 60 / 0.14);
-  --sel-bg: rgb(255 255 255 / 0.07);
-  --err-bg: #d6182f;
-  --err-fg: #ffffff;
-  --caret: #ffffff;
-  --caret-w: 2px;
-  --caret-glow: 0 0 14px rgb(239 35 60 / 0.95);
-  --untyped: 0.64;
-  --diff-easy: #6ee7c9;
-  --diff-medium: #fbbf24;
-  --diff-hard: #ff6b81;
-  /* syntax */
-  --tok-def: #f3e9ea;
-  --tok-kw: #ff6f91;
-  --tok-fn: #ffc47a;
-  --tok-type: #7ce8cf;
-  --tok-str: #b6e07a;
-  --tok-num: #ff9f68;
-  --tok-com: #a08b92;
-  --tok-op: #e9dddd;
-  --tok-var: #aebcff;
-}
-
 /* ABYSS — terminal green, magenta + cyan as supporting hues. Source: Abbys_final_9.html */
+:root,
 [data-theme="abyss"] {
   color-scheme: dark;
   --font-ui: "JetBrains Mono", ui-monospace, Consolas, monospace;
@@ -874,77 +833,6 @@ html[data-state="idle"] .caret.is-on {
    10. THEME SIGNATURES — one deliberate moment per theme
    ========================================================================== */
 
-/* ---- NOIR: pill header, selected tab underline, one red sweep when you start ---- */
-@property --a {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-[data-theme="noir"] body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image: linear-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.025) 1px, transparent 1px);
-  background-size: 44px 44px;
-  -webkit-mask-image: radial-gradient(circle at 50% 30%, #000 20%, transparent 75%);
-  mask-image: radial-gradient(circle at 50% 30%, #000 20%, transparent 75%);
-}
-[data-theme="noir"] .bar {
-  margin-top: 14px;
-  height: 56px;
-  padding: 0 10px 0 22px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: rgb(0 0 0 / 0.55);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-}
-[data-theme="noir"] .theme-switch {
-  background: transparent;
-  border-color: transparent;
-}
-[data-theme="noir"] .seg[aria-pressed="true"],
-[data-theme="noir"] .seg.active,
-[data-theme="noir"] .seg.is-active {
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-[data-theme="noir"] .editor::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  padding: 1px;
-  border-radius: inherit;
-  background: conic-gradient(from var(--a), transparent 0 55%, var(--accent) 80%, #fff 100%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 2;
-}
-[data-theme="noir"][data-state="typing"] .editor {
-  background: rgb(239 35 60 / 0.4);
-}
-[data-theme="noir"][data-state="typing"] .editor::before {
-  animation: noir-sweep 1.4s var(--ease) 1 both;
-}
-@keyframes noir-sweep {
-  0% {
-    --a: 0deg;
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-  100% {
-    --a: 360deg;
-    opacity: 0;
-  }
-}
-
 /* ---- ABYSS: chamfered panel, [bracket] selection, block caret, one scan on snippet load ---- */
 [data-theme="abyss"] body::after {
   content: "";
@@ -1228,9 +1116,6 @@ html[data-state="idle"] .caret.is-on {
 @media (max-width: 520px) {
   :root {
     --gutter: 2.4rem;
-  }
-  [data-theme="noir"] .bar {
-    padding-left: 16px;
   }
   #lang-group { flex-wrap: wrap; overflow: visible; }
   .results__facts {
