@@ -55,7 +55,8 @@
       return ZONE_COLORS[fName] || "#10b981";
     }
     const themeName = document.documentElement.dataset.theme;
-    return themeName === "paper" ? "#2e6fff" : "#00f5a0";
+    if (themeName === "paper" || themeName === "light") return "#2e6fff";
+    return themeName === "dark" ? "#ff375f" : "#00f5a0";
   }
 
   function buildKeyboard() {
@@ -124,7 +125,8 @@
       if (s === "glass" || s === "skin") savedStyle = s;
     } catch {}
     applyHandStyle(savedStyle);
-    engine3D.setTheme(document.documentElement.dataset.theme);
+    const theme = document.documentElement.dataset.theme;
+    engine3D.setTheme(theme === "light" ? "paper" : theme === "dark" ? "abyss" : theme);
     engine3D.setReducedMotion(reduced.matches);
     measure();
   }
@@ -132,9 +134,12 @@
   function applyHandStyle(style) {
     const next = style === "glass" ? "glass" : "skin";
     const material = next === "glass" ? TyperoProgress.selected("hand") : null;
+    const label = material?.label || (next === "glass" ? "Glass" : "Skin");
     toggleStyle.dataset.style = next;
     toggleStyle.setAttribute("aria-pressed", String(next === "glass"));
-    toggleStyle.querySelector("span").textContent = material?.label || (next === "glass" ? "Glass" : "Skin");
+    toggleStyle.querySelector("span").textContent = label;
+    toggleStyle.lastElementChild.textContent = material?.label || "Glass";
+    toggleStyle.setAttribute("aria-label", "3D material: " + label);
     engine3D?.setStyle(material?.id || next);
   }
 
@@ -295,6 +300,7 @@
 
   function selectLanguage(name) {
     language = name;
+    document.querySelector(".languages").dataset.language = name;
     document.querySelectorAll(".languages button").forEach(b => {
       b.setAttribute("aria-pressed", String(b.textContent === name));
     });
@@ -372,9 +378,11 @@
   }
 
   function practice(event) {
-    if (event.ctrlKey || event.metaKey || event.altKey || document.querySelector("dialog[open]") ||
+    const active = document.activeElement;
+    if (event.ctrlKey || event.metaKey || event.altKey || document.querySelector("dialog[open], [data-typero-overlay]") ||
         document.getElementById("practice-view").hidden ||
-        event.target.closest?.("button, input, select, a")) return;
+        active?.matches?.("input, textarea, select") || active?.isContentEditable ||
+        event.target.closest?.("button, input, textarea, select, a, [contenteditable]")) return;
     if (event.code === "Space" && !event.target.closest("button, input, a")) {
       event.preventDefault();
     }
@@ -491,13 +499,19 @@
     else moveTo(end + 1);
   });
   document.addEventListener("click", event => {
-    if (event.target.closest("#practice-view .actions button, .languages button")) lesson.focus({ preventScroll: true });
+    if (event.target.closest("#practice-view .actions button, .languages button, .lab-actions button, .lab-language button")) lesson.focus({ preventScroll: true });
   });
 
   function theme(name) {
+    if (name === "dark" || name === "light") {
+      engine3D?.setTheme(name === "light" ? "paper" : "abyss");
+      pose();
+      return;
+    }
     if (!["abyss", "paper"].includes(name)) return;
     document.documentElement.dataset.theme = name;
-    document.querySelector('input[value="' + name + '"]').checked = true;
+    const radio = document.querySelector('input[value="' + name + '"]');
+    if (radio) radio.checked = true;
     engine3D?.setTheme(name);
     pose();
   }
@@ -514,10 +528,11 @@
 
   theme(document.documentElement.dataset.theme);
   syncUserBadge();
-  document.querySelector(".theme-switch").addEventListener("change", event => {
+  document.querySelector(".theme-switch")?.addEventListener("change", event => {
     theme(event.target.value);
     try { localStorage.setItem("typero.theme", event.target.value); } catch {}
   });
+  window.addEventListener("typero:theme", event => theme(event.detail));
   window.addEventListener("storage", event => {
     if (event.key === "typero.theme") theme(event.newValue);
     else if (event.key === "typero.username") syncUserBadge();
@@ -544,7 +559,7 @@
     if (reduced.matches) pressKeys();
     pose();
   });
-  window.addEventListener("pagehide", () => engine3D?.destroy(), { once: true });
+  window.addEventListener("pagehide", event => { if (!event.persisted) engine3D?.destroy(); });
   document.body.classList.add("platform-practice");
   window.TyperoHandPractice = {
     pause() { loadId++; courseTask = null; lessonRun = null; editingKey = null; pressKeys(); },

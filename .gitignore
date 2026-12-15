@@ -1,6 +1,9 @@
 .tmp/
 .vercel/
 node_modules/
+dist/
+playwright-report/
+test-results/
 files.bak/
 .agents/
 .DS_Store

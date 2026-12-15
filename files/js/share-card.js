@@ -1,28 +1,32 @@
 (() => {
   "use strict";
   const logo=new Image();
-  logo.src="./assets/logo/glass-128.webp";
+  logo.src=document.querySelector("#root")?"/t-logo/glass-128.webp":"./assets/logo/glass-128.webp";
   function makeCard(result) {
     const canvas=document.createElement("canvas");
     canvas.width=1200; canvas.height=630;
     const ctx=canvas.getContext("2d");
+    const obsidian=document.documentElement.dataset.theme==="dark";
+    const colors=obsidian?getComputedStyle(document.documentElement):null;
+    const accent=colors?.getPropertyValue("--accent-bright").trim()??"#ccf500";
+    const rim=colors?.getPropertyValue("--accent-border").trim()??"#ccf50066";
     const glaze=ctx.createLinearGradient(0,0,1200,630);
-    glaze.addColorStop(0,"#101e24");glaze.addColorStop(.52,"#071015");glaze.addColorStop(1,"#162131");
+    glaze.addColorStop(0,obsidian?"#2b101b":"#181d0d");glaze.addColorStop(.52,"#08090b");glaze.addColorStop(1,"#131c29");
     ctx.fillStyle=glaze;ctx.fillRect(0,0,1200,630);
-    ctx.strokeStyle="#58d8b944";ctx.lineWidth=2;ctx.strokeRect(28,28,1144,574);
+    ctx.strokeStyle=rim;ctx.lineWidth=2;ctx.strokeRect(28,28,1144,574);
     if(logo.complete&&logo.naturalWidth)ctx.drawImage(logo,64,63,76,76);
     else {
-      ctx.fillStyle="#64f5cc";ctx.font="700 34px monospace";ctx.fillText("{T}",70,111);
+      ctx.fillStyle=accent;ctx.font="700 34px monospace";ctx.fillText("{T}",70,111);
     }
     ctx.fillStyle="#effdfa";ctx.font="700 38px system-ui";ctx.fillText("typero",158,113);
     let name="driver";
     try {name=(localStorage.getItem("typero.username")||name).slice(0,24);}catch{}
     ctx.textAlign="right";ctx.fillStyle="#a7bdc6";ctx.font="500 25px monospace";ctx.fillText("@"+name,1128,110);
-    ctx.textAlign="left";ctx.fillStyle="#dcfff5";ctx.font="800 156px system-ui";ctx.fillText(String(result.wpm||0),65,330);
+    ctx.textAlign="left";ctx.fillStyle=obsidian?accent:"#dcfff5";ctx.font="800 156px system-ui";ctx.fillText(String(result.wpm||0),65,330);
     const w=ctx.measureText(String(result.wpm||0)).width;
-    ctx.font="700 42px monospace";ctx.fillStyle="#64f5cc";ctx.fillText("WPM",86+w,330);
-    if(result.pb){ctx.font="700 23px monospace";ctx.fillText("PERSONAL BEST",74,386);}
-    ctx.strokeStyle="#9ee9e144";ctx.beginPath();ctx.moveTo(66,431);ctx.lineTo(1134,431);ctx.stroke();
+    ctx.font="700 42px monospace";ctx.fillStyle=accent;ctx.fillText("WPM",86+w,330);
+    if(result.pb){ctx.fillStyle=obsidian?"#30d158":accent;ctx.font="700 23px monospace";ctx.fillText("PERSONAL BEST",74,386);}
+    ctx.strokeStyle=obsidian?rim:"#9ee9e144";ctx.beginPath();ctx.moveTo(66,431);ctx.lineTo(1134,431);ctx.stroke();
     for(const [i,value,label] of [[0,(result.accuracy ?? 100)+"%","Accuracy"],[1,result.consistency==null?"—":result.consistency+"%","Consistency"],[2,(result.streak||0)+"d","Daily streak"]]){
       const x=73+360*i;
       ctx.fillStyle="#d9f5f0";ctx.font="700 40px monospace";ctx.fillText(value,x,507);
@@ -61,7 +65,7 @@
     dialog.addEventListener("close",()=>dialog.remove(),{once:true});
     document.body.append(dialog);dialog.showModal();
   }
-  window.TyperoShare={button(result){
+  window.TyperoShare={makeCard,button(result){
     const b=document.createElement("button");b.type="button";b.className="platform-button";
     b.textContent="Share Result Card";b.addEventListener("click",()=>open(typeof result==="function"?result():result));return b;
   }};

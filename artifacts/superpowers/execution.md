@@ -1,26 +1,25 @@
-# Execution Log — First-Time Phosphor Liquid Glass Username Gate
+# Execution Log: Monkeytype "Type" Mode & "Type Practice" Rename
 
-## Implemented Changes
-1. **Create `files/welcome.html`**
-   - Ported the Phosphor Frosted Liquid Glass + HalftoneHands Canvas layout and shader engine (`#030805` background, `#2dff7e` → `#b9ffd4` radial dots, CRT scanlines, vignette, cursor lens, procedural hand sheet fallback, `@ybouane/liquidglass` `cornerRadius: 40`, `blurAmount: 0.5`, `.glass-fallback` CSS backup).
-   - Converted header/form controls to Typero username onboarding (`Typero — Enter Your Username`, `TYPERO // ACCESS`, `TYPERO-01`, `> ENTER YOUR USERNAME` max 24 chars, circular `↵` `#submit-user`, removed `#toggle-vis` and old admin telemetry/passkey).
-   - Added pre-paint `<head>` redirect skipping `welcome.html` when `typero.username` is present (unless `?edit=1`), client-side validation (`/^[a-zA-Z0-9._-]{2,24}$/`, trimming & stripping leading `@`), safe `?next=hand-gesture.html` allowlist, `.is-error` shake feedback, and smooth opacity fade before `window.location.replace(...)`.
+## Completed Changes
+1. **Official Monkeytype Datasets (`public/data/monkeytype/`)**
+   - Copied 9 official English word list JSON files from `.tmp/monkeytype-master/monkeytype-master/frontend/static/languages/` into `public/data/monkeytype/languages/`:
+     - `english.json`, `english_1k.json`, `english_5k.json`, `english_10k.json`, `english_25k.json`, `english_commonly_misspelled.json`, `english_contractions.json`, `english_medical.json`, `english_shakespearean.json`
+   - Copied `quotes/english.json` into `public/data/monkeytype/quotes/english.json`.
+   - Zero `.tmp/` imports inside `src/`; datasets are fetched lazily on demand from `/data/monkeytype/...`.
 
-2. **Synchronous First-Visit Guards (`files/index.html`, `files/hand-gesture.html`)**
-   - Added synchronous pre-paint `<head>` redirect checks verifying `typero.username`; routes missing handles immediately to `./welcome.html` (or `./welcome.html?next=hand-gesture.html`) inside `try/catch` before body render.
+2. **Data Loader & Generators (`src/lib/monkeytypeData.ts`)**
+   - Exported `MONKEYTYPE_LANGUAGES` catalog metadata, cached `loadLanguageWords(id)` and `loadEnglishQuotes()` fetchers, `pickQuote(data, group, excludeId)`, `generateWords({ pool, count, punctuation, numbers, previousLastWord, isFiniteSentence })`, and `parseCustomWords(text)`.
 
-3. **Header `@username` Pill (`files/index.html`, `files/hand-gesture.html`, `files/style.css`, `files/hand-gesture.css`, `files/ui.js`, `files/hand-gesture.js`)**
-   - Added `<a class="user-badge" id="typeroUserBadge" ... hidden></a>` inside `<header class="bar">` linking to `./welcome.html?edit=1` (preserving `&next=hand-gesture.html` on the gesture page).
-   - Styled `.user-badge` using existing CSS theme tokens (`--panel`, `--line`, `--ink-2`, `--font-code`, sharp corners in `Abyss`, mobile clamping).
-   - Added XSS-safe `textContent` population and `storage` event sync (`syncUserBadge`) in `ui.js` (also exempted `.user-badge` in `ui.js` Enter-key capture) and `hand-gesture.js`.
+3. **Routing & Navigation Split (`Type` `/` + `Type Practice` `/practice`)**
+   - `vite.config.ts`: added `'/type'` and `'/practice'` to SPA entryPoints.
+   - `src/lib/runtime.ts`: added `'practice'` route, expanded `TyperoAnalytics` typed declarations, kept `/` and `/type` routed to `'type'` (and `/?mode=weak-keys` routed cleanly to `'practice'`), updated `hrefs` and `welcomeDestination()`.
+   - `src/main.tsx`, `src/App.tsx`, `src/components/layout/AppShell.tsx`: updated document titles, navigation links in exact order (`Type`, `Type Practice`, `Learn`, `Race`, `Progress`), and rendered `<MonkeyTypePage />` on `'type'` and `<TypingStage />` on `'practice'`.
+   - `src/components/typing/TypingStage.tsx`, `src/components/learn/CourseHub.tsx`, `src/components/account/UsernameGate.tsx`, `files/js/analytics.js`: renamed `"Typing Test"` heading on `/practice` to `"Type Practice"` and updated weak-keys redirects to `/practice?mode=weak-keys` and progress empty link to `/`.
 
-## Verification Executed
-- **Static checks (after final edit):**
-  - `node --check "c:\ALL app\typing\files\ui.js"` -> exit `0`
-  - `node --check "c:\ALL app\typing\files\hand-gesture.js"` -> exit `0`
-  - Python CSS brace check (`style.css`, `hand-gesture.css`) + inline `<script>` / `<script type="module">` `node --check` on `welcome.html`, `index.html`, `hand-gesture.html` -> `ALL STATIC CHECKS OK`
-- **Live browser QA (`http://127.0.0.1:4173`):**
-  - Cold session `index.html` → immediate redirect to `welcome.html` (`#code` count `0`), WebGL `@ybouane/liquidglass` active (`<canvas width="563" height="278">` inside `#glass-login`), animated `#halftone-bg` canvas (`1600x1063`), `0` console errors.
-  - Validation errors tested on empty click, `"a"`, and `"bad name!"` → `.is-error` + red `#status-line`.
-  - Mobile `390x844` fit verified cleanly on both `welcome.html` and `index.html`.
-  - Submitted `"surya"` → green success line → same-tab redirect (`tabCount: 1`) to `index.html` with `@surya` in `.bar`; verified reload skip (`welcome.html` skipped), `c`/`l`/`Esc` typing UI, all 3 themes (`Noir`, `Abyss`, `Paper`), `?edit=1` edit navigation, returning guard (`welcome.html` redirects back to `index.html`), same-tab transition to `hand-gesture.html` (`Paper` theme + `@surya` + `3D Skin` intact, `0` console errors).
+4. **Monkeytype Typing Mode (`src/pages/MonkeyTypePage.tsx` + `src/components/monkey/*` + `src/styles.css`)**
+   - Top floating frosted glass control bar with `@ punctuation`, `# numbers` (in `time` & `words`), `GlassTabs` mode selector (`time | words | quote | zen | custom` keyed by `theme`), dynamic sub-options + `GlassDialog` modals (`Test Duration`, `Custom Word Amount`, `Custom Text`), and focus-mode fade restored via mouse move, `Esc`, or `Tab`.
+   - Searchable `GlassDialog` word-list picker (`english`, `english 1k`–`25k`, `english commonly misspelled`, `english contractions`, `english medical`, `english shakespearean`).
+   - 3-line scrolling word stream (`50px` fixed row height, `150px` viewport), smooth `2.5px` `#FF375F` gliding caret, `#FF375F` live counter, unfocused blur state, optional live QWERTY keyboard (`typero.monkey.showKeyboard`, default `true`), `Tab + Enter` quick restart, and Bento post-test results + interactive SVG chart saved to `TyperoProgress` and `TyperoAnalytics`.
+
+5. **E2E Verification (`qa/react-redesign.spec.ts`)**
+   - Updated code typing test checks to `/practice` (`Type Practice`) and added end-to-end coverage for `/` covering all 5 modes, `@ punctuation`, `# numbers`, custom modals, `english_10k` search & load, live counter/caret/focus fade, keyboard toggle, `Tab + Enter`, post-test results, and Obsidian + Aveno themes at `1440×900`.

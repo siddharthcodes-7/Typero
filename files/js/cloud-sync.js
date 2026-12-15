@@ -228,6 +228,7 @@
     dialog.append(buttons);
     render();
     window.addEventListener("typero:cloud-auth",render);
+    return () => window.removeEventListener("typero:cloud-auth",render);
   }
   async function boot() {
     if(!configured)return;

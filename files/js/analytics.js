@@ -83,12 +83,37 @@
     const panel=document.getElementById("typero-analytics");
     if(!panel)return;
     panel.replaceChildren();
-    const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text||"";return el;};
-    const heading=make("h2","Typing analytics");
+    const make=(tag,text,cls)=>{const el=document.createElement(tag);el.textContent=text??"";if(cls)el.className=cls;return el;};
+    const heading=make("header","","workspace-heading");
+    heading.append(make("h1","Progress"),make("p","Review your speed, accuracy and problem keys."));
     panel.append(heading);
-    if(!data){panel.append(make("p","Finish a test to see your speed and problem keys."));return;}
+    const stats=store.getStats();
+    const metrics=make("dl","","insight-metrics");
+    for(const [label,value,unit] of [
+      ["Personal best",stats.peak,"WPM"],
+      ["Daily streak",stats.streak,stats.streak===1?"day":"days"],
+      ["Latest accuracy",data?.accuracy,"%"],
+      ["Consistency",data?.consistency,"%"]
+    ]) {
+      const metric=make("div","","insight-card");
+      const display=make("dd",value==null?"—":Math.round(value));
+      if(value!=null)display.append(make("span",unit,"insight-unit"));
+      metric.append(make("dt",label),display);
+      metrics.append(metric);
+    }
+    panel.append(metrics);
+    if(!data) {
+      const empty=make("section","","insight-card progress-empty");
+      const link=make("a","Start a typing test","platform-button");
+      link.href="/";
+      empty.append(make("h2","Your first test"),make("p","Finish a test to see your speed and problem keys."),link);
+      panel.append(empty);
+      return;
+    }
     const points=data.points||[];
-    panel.append(make("p", data.consistency+"% consistency · Solid line: Net WPM · Dashed line: Raw WPM · × mistakes"));
+    const detailGrid=make("div","","insight-grid");
+    const speed=make("section","","insight-card insight-speed");
+    speed.append(make("h2","Latest typing test"),make("p","Solid · Net WPM   Dashed · Raw WPM   × · Mistakes"));
     if(points.length) {
       const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg"), width=690,height=170;
       function shape(tag,attrs) {
@@ -115,7 +140,7 @@
       const defs=shape("defs",{});
       const gradient=document.createElementNS(ns,"linearGradient");
       gradient.id="analytics-fill";
-      gradient.setAttribute("x2","0");gradient.setAttribute("y2","1");
+      gradient.setAttribute("x2","0%");gradient.setAttribute("y2","100%");
       for(const [offset,opacity] of [[0,.26],[1,0]]) {
         const stop=document.createElementNS(ns,"stop");
         stop.setAttribute("offset",offset);stop.setAttribute("stop-color","var(--accent)");
@@ -125,6 +150,7 @@
       shape("path",{d:path("net")+" L"+x(points.length-1)+" 181 L15 181 Z",fill:"url(#analytics-fill)"});
       shape("path",{d:path("raw"),fill:"none",stroke:"var(--ink-2)","stroke-dasharray":"5 4"});
       shape("path",{d:path("net"),fill:"none",stroke:"var(--accent)","stroke-width":2,"stroke-linejoin":"round"});
+      if(points.length===1)shape("circle",{cx:x(0),cy:y(points[0].net),r:4,fill:"var(--accent)"});
       points.forEach((point,i)=>{
         if(!point.errors)return;
         const mark=shape("text",{x:x(i),y:Math.min(190,y(point.net)+15),"text-anchor":"middle"});
@@ -148,11 +174,13 @@
         const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
         inspect(clamp(Math.round((point.x-15)/width*(points.length-1)),0,points.length-1));
       });
-      panel.append(svg,control,details);
+      speed.append(svg,control,details);
       inspect(points.length-1);
     }
+    detailGrid.append(speed);
     const {keys,grams}=totals();
-    panel.append(make("h3","QWERTY heatmap"),make("p","Green · Fast and accurate   Amber · Slow   Red · Frequently missed"));
+    const keyboard=make("section","","insight-card insight-keyboard");
+    keyboard.append(make("h2","Keyboard heatmap"),make("p","Green · Fast and accurate   Amber · Slow   Red · Frequently missed"));
     const heat=make("div");heat.className="analytics-keys";
     for(const row of rows) {
       const cells=make("div");cells.className="analytics-key-row";
@@ -172,11 +200,18 @@
     const misses=Object.entries(grams).sort((a,b)=>b[1]-a[1]).slice(0,5);
     const pills=make("ul");pills.className="analytics-grams";
     for(const [gram,n] of misses)pills.append(make("li",gram+" ×"+n));
-    panel.append(heat,make("h3","Top 5 missed bigrams"),misses.length?pills:make("p","No missed bigrams yet."));
+    const practiceLink=make("a","Practice weak keys","platform-button");
+    practiceLink.href="/practice?mode=weak-keys";
+    keyboard.append(heat,make("h3","Most missed key pairs"),misses.length?pills:make("p","No missed key pairs yet."),practiceLink);
+    detailGrid.append(keyboard);
+    panel.append(detailGrid);
   }
 
   window.TyperoAnalytics={session,press,sample,finish,weak,practice,consistency,show};
   window.addEventListener("typero:cloud-synced",()=>show());
+  window.addEventListener("typero:save",event=>{
+    if(event.detail==="typero.progress.v1" && document.querySelector("#typero-analytics:not([hidden])"))show();
+  });
   window.addEventListener("storage",event=>{if(event.key===key)show();});
   document.addEventListener("DOMContentLoaded",()=>show());
 })();

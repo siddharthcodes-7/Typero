@@ -240,7 +240,11 @@ function loadPreferences() {
 }
 
 function renderModeSub() {
-  if (currentMode === "snippet" || currentMode === "weak-keys") {
+  const size = $("test-length");
+  const summary = $("test-settings-summary");
+  summary.textContent = currentDiff;
+  size.hidden = currentMode === "snippet" || currentMode === "weak-keys";
+  if (size.hidden) {
     modeSub.hidden = true;
     modeSub.replaceChildren();
     return;
@@ -250,6 +254,8 @@ function renderModeSub() {
   const isTime = currentMode === "time";
   const presets = isTime ? TIME_PRESETS : LINES_PRESETS;
   const activeVal = isTime ? timeValue : linesValue;
+  $("test-length-label").textContent = isTime ? "Duration (seconds)" : "Line count";
+  summary.textContent += " · " + activeVal + (isTime ? "s" : " lines");
   const isCustom = !presets.includes(activeVal);
 
   const nodes = presets.map((val) => {
@@ -298,9 +304,7 @@ function closeCustomModal() {
   modalError.hidden = true;
   modalError.textContent = "";
   customInput.blur();
-  if (document.activeElement && document.activeElement !== document.body) {
-    document.activeElement.blur();
-  }
+  $("test-options-button").focus({ preventScroll: true });
 }
 
 /* =====================================================================
@@ -534,6 +538,7 @@ function typeChar(ch) {
     }
   }
   const want = st.text[st.pos];
+  window.TyperoKeySound?.(ch === want);
   TyperoAnalytics.press(st.telemetry, want, ch === want, performance.now() - st.start,
     st.text.slice(Math.max(0, st.pos - 1), Math.max(2, st.pos + 1)));
   st.keys++;
@@ -547,7 +552,7 @@ function typeChar(ch) {
   paint(st.pos);
   if (want === "\n") st.newlinesBeforePos++;
   st.pos++;
-  if (want === "\n" && currentLang !== "words") skipIndent();
+  if (want === "\n" && currentLang !== "words" && window.TyperoAutoIndent !== false) skipIndent();
   if (st.mode === "time" && (st.totalNewlines - st.newlinesBeforePos) <= TIME_REFILL_THRESHOLD) {
     appendCodeChunk();
   }
@@ -600,12 +605,13 @@ function finish(timedOut = false) {
   }
   const id = crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
   const result = TyperoProgress.record({id, wpm:s.net, accuracy:s.acc, mode:currentLang+" · "+currentMode});
+  if (result.pb) window.TyperoFeedback?.("Personal best · " + result.wpm + " WPM");
   const report = TyperoAnalytics.finish(st.telemetry,result);
   TyperoCloud?.submitScore(report);
   const actions = document.createElement("div");
   actions.className = "practice-toolbar";
   const analytics = document.createElement("a");
-  analytics.href = "#typero-analytics";
+  analytics.href = document.getElementById("root") ? "/progress" : "#typero-analytics";
   analytics.className = "platform-button";
   analytics.textContent = "Analytics & Heatmap";
   actions.append(analytics,TyperoShare.button(report));
@@ -669,6 +675,7 @@ modeSub.addEventListener("click", (e) => {
   if (!btn) return;
   btn.blur();
   if (btn.dataset.custom === "true") {
+    if ($("test-options").matches(":popover-open")) $("test-options").hidePopover();
     openCustomModal();
     return;
   }
@@ -709,7 +716,7 @@ customModal.addEventListener("click", (e) => {
 $("restart").addEventListener("click", () => { document.activeElement?.blur(); reset(false); });
 
 document.addEventListener("keydown", (e) => {
-  if (document.querySelector("dialog[open]") || e.target.closest?.(".platform-header")) return;
+  const active = document.activeElement;
   if (!customModal.hidden) {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -717,6 +724,11 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
+  if (active?.matches?.("input, textarea, select") || active?.isContentEditable ||
+      e.target?.closest?.("input, textarea, select, [contenteditable]") ||
+      document.body.classList.contains("workspace-progress") ||
+      document.querySelector("dialog[open], [data-typero-overlay], #test-options:popover-open") ||
+      e.target.closest?.(".platform-header, .workspace-rail, #test-options-button, .typing-controls, .run-metrics button")) return;
   if (e.key === "Escape") { e.preventDefault(); reset(false); return; }
   if (isLoading || !st) return;
   if (st.done) return;
@@ -742,45 +754,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
-function playIntro() {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  try {
-    if (!localStorage.getItem("typero.username") || sessionStorage.getItem("typero.introPlayed")) return;
-    sessionStorage.setItem("typero.introPlayed", "1");
-  } catch { return; }
-
-  const splash = $("typeroIntroSplash");
-  const video = splash.querySelector("video");
-  const app = document.querySelector(".app");
-  let finished = false;
-  function dismiss(event) {
-    if (finished) return;
-    finished = true;
-    if (event?.type === "keydown") {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }
-    clearTimeout(safety);
-    window.removeEventListener("keydown", dismiss, true);
-    video.pause();
-    splash.classList.add("is-leaving");
-    splash.inert = true;
-    app.inert = false;
-    codeEl.focus({ preventScroll: true });
-    setTimeout(() => splash.remove(), 450);
-  }
-  const safety = setTimeout(dismiss, 3500);
-  app.inert = true;
-  splash.hidden = false;
-  splash.querySelector("button").focus({ preventScroll: true });
-  splash.addEventListener("click", dismiss, { once: true });
-  window.addEventListener("keydown", dismiss, { capture: true });
-  video.addEventListener("ended", dismiss, { once: true });
-  video.src = "./assets/logo/T-Intro.mp4";
-  video.play().catch(() => {});
-}
-
 loadPreferences();
 document.body.classList.add("has-platform-analytics");
-playIntro();
 reset(false);

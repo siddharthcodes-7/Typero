@@ -42,8 +42,8 @@
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const THEME_KEY = "typero.theme";
   const THEMES = {
-    abyss: "#0a0a0f",
-    paper: "#fafaf8",
+    abyss: "#101615",
+    paper: "#f4f3ec",
   };
 
   /* ---- 1. THEME ----------------------------------------------------------- */
@@ -86,7 +86,9 @@
   document.addEventListener(
     "keydown",
     (e) => {
-      if (document.querySelector("dialog[open]") || isEditable(e.target)) return;
+      if (document.body.classList.contains("workspace-progress") ||
+          document.querySelector("dialog[open], [data-typero-overlay], #test-options:popover-open, #custom-modal:not([hidden])") ||
+          e.target.closest?.(".platform-header, .workspace-rail, #test-options-button, .typing-controls, .run-metrics button") || isEditable(e.target)) return;
       if (e.key === "Enter" && e.target.closest?.("button, a, input, select")) return;
       const state = root.dataset.state;
       if (e.key === "Escape") {
@@ -99,10 +101,6 @@
           e.preventDefault();
           markRestart();
           $(SEL.restart)?.click();
-          setState("idle");
-        } else if (e.key === "Tab" && typeof api.onNext === "function") {
-          e.preventDefault();
-          api.onNext();
           setState("idle");
         }
         return;
@@ -270,6 +268,7 @@
     if (!host) return;
     const hasNext = typeof api.onNext === "function";
     host.innerHTML = `
+      <h2>Test results</h2>
       <div class="results__main">
         <div class="stat stat--primary"><span class="stat__num" data-r="wpm">0</span><span class="stat__label">words per minute</span></div>
         <div class="stat"><span class="stat__num" data-r="acc">0%</span><span class="stat__label">accuracy</span></div>
@@ -283,7 +282,7 @@
       </dl>
       <div class="results__actions">
         <button type="button" class="btn btn--primary" data-r-action="again">Try again <kbd>Enter</kbd></button>
-        ${hasNext ? `<button type="button" class="btn" data-r-action="next">Next snippet <kbd>Tab</kbd></button>` : ""}
+        ${hasNext ? `<button type="button" class="btn" data-r-action="next">Next snippet</button>` : ""}
       </div>`;
     host.hidden = false;
     setState("done");
@@ -341,11 +340,11 @@
     try {
       saved = localStorage.getItem(THEME_KEY);
     } catch (_) {}
-    setTheme(saved || root.dataset.theme || "abyss", { animate: false });
+    if (!["dark","light"].includes(root.dataset.theme)) setTheme(saved || root.dataset.theme || "abyss", { animate: false });
     if (!root.dataset.state) root.dataset.state = "idle";
 
     window.addEventListener("storage", (event) => {
-      if (event.key === THEME_KEY && THEMES[event.newValue]) {
+      if (event.key === THEME_KEY && THEMES[event.newValue] && !["dark","light"].includes(root.dataset.theme)) {
         setTheme(event.newValue, { animate: false, persist: false });
       } else if (event.key === "typero.username") {
         syncUserBadge();

@@ -1,5 +1,5 @@
 {
-  "version": 2,
-  "buildCommand": "",
-  "outputDirectory": "files"
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [{"source": "/(.*)", "destination": "/index.html"}]
 }

@@ -243,30 +243,6 @@ html[data-state="done"] .status .hint {
   transition: transform .2s ease;
 }
 .brand:hover .brand__logo { transform: scale(1.06); }
-.intro-splash {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  background: #090509;
-  opacity: 1;
-  transition: opacity .45s ease;
-}
-.intro-splash.is-leaving { opacity: 0; pointer-events: none; }
-.intro-splash video { width: min(100%, 960px); max-height: 100%; }
-.intro-skip {
-  position: absolute;
-  right: max(20px, env(safe-area-inset-right));
-  bottom: max(20px, env(safe-area-inset-bottom));
-  min-height: 44px;
-  padding: 0 15px;
-  border: 1px solid rgb(255 255 255 / .3);
-  border-radius: 100px;
-  background: #221a1f;
-  color: #fff;
-  font-weight: 700;
-}
 
 .theme-switch {
   display: inline-flex;

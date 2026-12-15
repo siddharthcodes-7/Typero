@@ -1,5 +1,14 @@
 # Typero
-Typero is a vanilla JavaScript typing platform for words and code in Python, JavaScript, C++, and Java. Serve the repository with `python -m http.server 3000` and open [Typero](http://localhost:3000/files/index.html). Open the sidebar with **Ctrl+B** and choose **Abyss** or **Paper** under Appearance.
+Typero is a React and TypeScript typing platform for words and code in Python, JavaScript, C++, and Java. The Obsidian and Aveno themes use the original WebGL2 Liquid Glass components. Press **Ctrl+B** to toggle navigation and choose a theme directly on the rail.
+
+```sh
+npm ci
+npm run dev
+npm run build
+npm test
+```
+
+Vite builds the deployable app to `dist/`. The Playwright suite exercises the production build and captures both themes. It uses an installed Chrome browser.
 
 ## Practice and progression
 
@@ -9,7 +18,7 @@ Typero is a vanilla JavaScript typing platform for words and code in Python, Jav
 
 ## Race VS
 
-Open [Race VS](http://localhost:3000/files/race-vs.html), choose Words or a code language, and press **Start Race**. Use **Create Private Track** to get a four-letter room code and invite link. Friends can open the invite or enter the code, then press **Start Race** during the same countdown. Open lanes fill with bots marked **BOT**.
+Open **Race**, choose Words or a code language, and press **Start Race**. Use **Create Private Track** to get a four-letter room code and invite link. Friends can open the invite or enter the code, then press **Start Race** during the same countdown. Open lanes fill with bots marked **BOT**.
 
 You can fill an open lane during the countdown if you start soon after the host. Lethal Mode ends your run after the first typo and saves it as **DNF (Lethal)**. Best WPM and the Hall of Fame use completed races. The leaderboard saves results in the current browser.
 

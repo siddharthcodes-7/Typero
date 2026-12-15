@@ -1,0 +1,425 @@
+import { test, expect, type Page, type TestInfo } from '@playwright/test'
+
+const username = 'typero_qa'
+const shot = async (page: Page, info: TestInfo, name: string) => {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  await expect(page.locator('html[data-sweep]')).toHaveCount(0, {timeout: 7000})
+  await page.waitForTimeout(850)
+  await page.screenshot({path: info.outputPath(name + '.png'), animations: 'disabled'})
+}
+const enter = async (page: Page, getText: string) => {
+  await page.evaluate(source => {
+    const text = window.eval(source) as string
+    for (const char of text) document.body.dispatchEvent(new KeyboardEvent('keydown', {
+      key: char === '\n' ? 'Enter' : char, bubbles: true, cancelable: true,
+    }))
+  }, getText)
+}
+const fit = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)
+
+test('monkeytype Type mode, official word lists, keymap, results in Obsidian and Aveno', async ({page}, info) => {
+  const errors: string[] = []
+  const failedRequests: string[] = []
+  const monkeyRequests: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+  page.on('response', response => {
+    const path = new URL(response.url()).pathname
+    if (path.startsWith('/data/monkeytype/')) monkeyRequests.push(`${response.status()} ${path}`)
+    if (response.status() >= 400 && !path.endsWith('favicon.ico')) failedRequests.push(`${response.status()} ${path}`)
+  })
+  await page.addInitScript(name => {
+    if (!localStorage.getItem('typero.username')) localStorage.setItem('typero.username', name)
+  }, username)
+  await page.setViewportSize({width: 1440, height: 900})
+  await page.goto('/')
+
+  const navLinks = page.getByRole('navigation', {name: 'Workspace'}).getByRole('link')
+  await expect(navLinks).toHaveText(['Type', 'Type Practice', 'Learn', 'Race', 'Progress'])
+  await expect(navLinks.nth(0)).toHaveAttribute('aria-current', 'page')
+  await expect(navLinks.nth(0)).toHaveCSS('color', 'rgb(255, 55, 95)')
+  await expect(page.locator('.monkey-caret')).toHaveCSS('background-color', 'rgb(255, 55, 95)')
+  await expect(page.locator('.monkey-word').first()).toBeVisible()
+  await expect(page.locator('.monkey-keyboard')).toBeVisible()
+
+  await page.getByRole('button', {name: '@ punctuation'}).click()
+  await page.getByRole('button', {name: '# numbers'}).click()
+  await expect(page.getByRole('button', {name: '@ punctuation'})).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', {name: '# numbers'})).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByRole('button', {name: 'Custom test duration'}).click()
+  const durDialog = page.getByRole('dialog', {name: 'Test Duration'})
+  await expect(durDialog).toBeVisible()
+  await durDialog.getByRole('spinbutton').fill('45')
+  await durDialog.getByRole('button', {name: /Apply/}).click()
+  await expect(durDialog).toBeHidden()
+  await expect(page.getByRole('button', {name: '45', exact: true})).toBeVisible()
+
+  await page.getByRole('radio', {name: 'words', exact: true}).click()
+  await expect(page.getByRole('button', {name: '100', exact: true})).toBeVisible()
+  await page.getByRole('button', {name: '100', exact: true}).click()
+  await page.getByRole('button', {name: /Select word list:/}).click()
+  const langDialog = page.getByRole('dialog', {name: 'Word List'})
+  await expect(langDialog).toBeVisible()
+  await langDialog.getByRole('searchbox', {name: 'Search language'}).fill('10k')
+  await langDialog.getByRole('button', {name: /english 10k/}).click()
+  await expect(langDialog).toBeHidden()
+  await expect(page.getByRole('button', {name: /Select word list: english 10k/})).toBeVisible()
+  await expect(page.locator('.monkey-word')).toHaveCount(100)
+
+  await page.locator('.wordmark').waitFor()
+  await expect(page.locator('.wordmark')).toHaveText('typero')
+  await expect(page.locator('.wordmark img, .wordmark svg')).toHaveCount(0)
+
+  const words100 = await page.locator('.monkey-word').evaluateAll(els => els.map(el => el.textContent ?? ''))
+  const initialCaretTransform = await page.locator('.monkey-caret').evaluate(el => getComputedStyle(el).transform)
+  await page.keyboard.type(words100[0] + ' ')
+  await page.keyboard.type(words100[1] + 'xy')
+  await page.waitForTimeout(110)
+  const extraCheck = await page.evaluate(() => {
+    const w1 = document.querySelector('[data-word="1"]')!
+    const w2 = document.querySelector('[data-word="2"]')!
+    const chars = w1.querySelectorAll('[data-char]')
+    const lastChar = chars[chars.length - 1]
+    const caret = document.querySelector('.monkey-caret')!
+    return {
+      caretDrift: Math.abs(caret.getBoundingClientRect().left - lastChar.getBoundingClientRect().right),
+      gapBetweenWords: w2.getBoundingClientRect().left - w1.getBoundingClientRect().right,
+    }
+  })
+  expect(extraCheck.caretDrift).toBeLessThanOrEqual(2.5)
+  expect(extraCheck.gapBetweenWords).toBeGreaterThan(4)
+
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(110)
+  const word3StartDrift = await page.evaluate(() => {
+    const firstChar = document.querySelector('[data-word="2"] [data-char="0"]')!
+    const caret = document.querySelector('.monkey-caret')!
+    return Math.abs(caret.getBoundingClientRect().left - firstChar.getBoundingClientRect().left)
+  })
+  expect(word3StartDrift).toBeLessThanOrEqual(2.5)
+
+  for (let i = 2; i < 18; i++) {
+    await page.keyboard.type(words100[i] + ' ')
+  }
+  const activeCaretTransform = await page.locator('.monkey-caret').evaluate(el => getComputedStyle(el).transform)
+  expect(activeCaretTransform).not.toBe(initialCaretTransform)
+  await expect(page.locator('.monkey-live-counter')).toHaveCSS('color', 'rgb(255, 55, 95)')
+  await expect(page.locator('.monkey-live-counter')).toHaveText('18/100')
+  await expect(page.locator('.monkey-toolbar-wrap')).toHaveClass(/is-faded/)
+  await shot(page, info, '00a_monkey_typing_dark')
+
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.monkey-toolbar-wrap')).not.toHaveClass(/is-faded/)
+
+  await page.getByRole('button', {name: /Keyboard On/}).click()
+  await expect(page.locator('.monkey-keyboard')).toHaveCount(0)
+  await page.getByRole('button', {name: /Keyboard Off/}).click()
+  await expect(page.locator('.monkey-keyboard')).toBeVisible()
+
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.monkey-live-counter')).not.toHaveClass(/is-visible/)
+
+  await page.getByRole('radio', {name: 'quote', exact: true}).click()
+  await expect(page.locator('.monkey-lang-trigger')).toContainText('english quotes')
+  await expect(page.locator('.monkey-word').first()).toBeVisible()
+
+  await page.getByRole('radio', {name: 'zen', exact: true}).click()
+  await expect(page.getByRole('button', {name: /Shift \+ Enter to finish zen/})).toBeVisible()
+
+  await page.getByRole('radio', {name: 'custom', exact: true}).click()
+  await page.getByRole('button', {name: 'change', exact: true}).click()
+  const customDialog = page.getByRole('dialog', {name: 'Custom Text'})
+  await expect(customDialog).toBeVisible()
+  await customDialog.locator('textarea').fill('alpha beta gamma')
+  await customDialog.getByRole('button', {name: 'Use Text'}).click()
+  await expect(customDialog).toBeHidden()
+  await page.keyboard.type('alpha beta gamma')
+
+  await expect(page.getByRole('region', {name: 'Test results'})).toBeVisible()
+  await expect(page.locator('.monkey-wpm-giant')).toHaveCSS('color', 'rgb(255, 55, 95)')
+  await expect(page.locator('.monkey-substats dd').nth(1)).not.toHaveText('0%')
+  await expect(page.locator('.monkey-chart-svg')).toBeVisible()
+  await shot(page, info, '00b_monkey_results_dark')
+
+  await page.getByRole('button', {name: /Next Test/}).click()
+  await expect(page.locator('.monkey-word').first()).toBeVisible()
+  await page.getByRole('radio', {name: 'Aveno'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await page.getByRole('radio', {name: 'words', exact: true}).click()
+  await page.getByRole('button', {name: '10', exact: true}).click()
+  await expect(page.getByRole('radio', {name: 'words', exact: true})).not.toHaveCSS('color', 'rgb(255, 255, 255)')
+  await page.mouse.move(10, 10)
+  await shot(page, info, '00c_monkey_typing_light')
+
+  expect(monkeyRequests.some(req => req.startsWith('200 /data/monkeytype/languages/english.json'))).toBe(true)
+  expect(monkeyRequests.some(req => req.startsWith('200 /data/monkeytype/languages/english_10k.json'))).toBe(true)
+  expect(monkeyRequests.some(req => req.startsWith('200 /data/monkeytype/quotes/english.json'))).toBe(true)
+  expect(failedRequests).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('typing practice, real glass, paired themes, and post-run progress', async ({page}, info) => {
+  const errors: string[] = []
+  const introRequests: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.endsWith('/T-Intro.mp4')) introRequests.push(request.url())
+  })
+  await page.addInitScript(name => {
+    if (!localStorage.getItem('typero.username')) localStorage.setItem('typero.username', name)
+  }, username)
+  await page.route('**/data/python-hard.json', route => route.fulfill({
+    json: [{title:'Count matches', code:'def count_matches(items):\n    return sum(x > 0 for x in items)'}],
+  }))
+  await page.goto('/practice')
+  await expect(page.getByRole('link', {name:'Typero home'})).toBeVisible()
+  await expect(page.getByRole('heading', {name:'Type Practice'})).toBeVisible()
+  await expect(page.locator('#code .cur')).toBeVisible()
+  await expect(page.locator('#typeroIntroSplash')).toHaveCount(0)
+  expect(introRequests).toEqual([])
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('.typing-controls [data-glass-ready]').first()).toBeAttached()
+  await expect(page.getByRole('navigation', {name:'Workspace'}).getByRole('link', {name:'Type Practice', exact: true})).toHaveCSS('color', 'rgb(255, 55, 95)')
+  await expect(page.locator('.run-stat-primary dd')).toHaveCSS('color', 'rgb(255, 55, 95)')
+  await expect(page.locator('.caret')).toHaveCSS('background-color', 'rgb(255, 55, 95)')
+  await expect(page.locator('.code-line').filter({has:page.locator('.cur')})).toHaveCSS('box-shadow', /rgb\(250, 36, 60\)/)
+  await expect(page.locator('.difficulty-glass .status-glass')).toHaveCSS('color', 'rgb(255, 55, 95)')
+  await shot(page, info, '01_typing_dark')
+  await page.getByRole('radio', {name: 'Aveno'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('typero-theme'))).toBe('light')
+  await expect(page.locator('.run-stat-primary dd')).toHaveCSS('color', 'rgb(57, 53, 36)')
+  await shot(page, info, '02_typing_light')
+  await page.getByRole('button', {name: /^Settings/}).click()
+  await expect(page.getByRole('switch', {name: 'Auto-indent'})).toBeChecked()
+  await page.getByRole('radio', {name: 'Hard', exact: true}).click()
+  await expect(page.locator('#diffBadge')).toHaveText('Hard')
+  await page.getByRole('button', {name: 'Close', exact: true}).click()
+  await page.getByRole('radio', {name: 'Snippet', exact: true}).click()
+  await page.waitForFunction(() => window.eval('st?.mode === "snippet"'))
+  await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'~',bubbles:true,cancelable:true})))
+  await page.waitForTimeout(1050)
+  await page.evaluate(async () => {
+    let guard = 0
+    while (!window.eval('st.done') && guard++ < 2000) {
+      const char = window.eval('st.text[st.pos]')
+      document.body.dispatchEvent(new KeyboardEvent('keydown', {key: char === '\n' ? 'Enter' : char, bubbles:true, cancelable:true}))
+      await new Promise(resolve => setTimeout(resolve, 90))
+    }
+  })
+  await expect(page.locator('#results')).toBeVisible()
+  await page.locator('#results').getByRole('link', {name: 'Analytics & Heatmap'}).click()
+  await expect(page).toHaveURL(/\/progress$/)
+  await expect(page.getByRole('heading', {name: 'Keyboard heatmap'})).toBeVisible()
+  await expect(page.locator('#typero-analytics svg')).toBeVisible()
+  await expect(page.locator('#typero-analytics output')).toContainText('net WPM')
+  await shot(page, info, '06_progress_analytics')
+  await page.getByRole('button', {name: 'Preview PNG'}).click()
+  const share = page.getByRole('dialog', {name: 'Share result card'})
+  await expect(share).toBeVisible()
+  const download = page.waitForEvent('download')
+  await share.getByRole('button', {name: 'Download PNG'}).click()
+  expect((await download).suggestedFilename()).toBe('typero-result.png')
+  await share.getByRole('button', {name:'Close', exact:true}).click()
+  await expect(share).toBeHidden()
+  await page.getByRole('radio', {name:'Obsidian'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('#typero-analytics svg path[stroke-width="2"]')).toHaveCSS('stroke', 'rgb(250, 36, 60)')
+  await shot(page, info, '10_progress_crimson')
+  await page.getByRole('button', {name:'Preview PNG'}).click()
+  const darkCard = page.getByRole('dialog', {name:'Share result card'})
+  await expect(darkCard).toBeVisible()
+  await expect.poll(() => darkCard.locator('.share-preview canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const [r, g, b] = canvas.getContext('2d')!.getImageData(28, 28, 1, 1).data
+    return r > b && b > g
+  })).toBe(true)
+  await shot(page, info, '11_crimson_share_card')
+  expect(errors).toEqual([])
+})
+
+test('course progress and the original WebGL hands in both themes', async ({page}, info) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.addInitScript(name => localStorage.setItem('typero.username', name), username)
+  await page.goto('/hand-gesture.html')
+  await expect(page.getByRole('button', {name: /^Start unit 1,/})).toBeVisible()
+  expect(await page.evaluate(() => window.TyperoCurriculum.flatMap(a => a.units).reduce((n, unit) => n + unit.tasks.length, 0))).toBe(435)
+  await shot(page, info, '03_learn_course_dark')
+  await page.getByRole('radio', {name: 'Aveno'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await shot(page, info, '04_learn_course_light')
+  await page.getByRole('button', {name: 'Start course', exact: true}).click()
+  await expect(page.locator('#hands canvas')).toBeVisible()
+  await expect(page.locator('#lesson .current')).toBeVisible()
+  await enter(page, 'TyperoCurriculum[0].units[0].tasks[0].text')
+  await expect(page.locator('#course-task-heading')).toContainText('Task 2 of 15')
+  expect(await page.evaluate(() => window.TyperoProgress.read('typero.course.v1', {})['a1u1'].completed)).toBe(1)
+  await page.getByRole('switch', {name: 'Hands'}).click()
+  await expect(page.locator('#hands canvas')).toBeHidden()
+  await page.getByRole('switch', {name: 'Hands'}).click()
+  await expect(page.locator('#hands canvas')).toBeVisible()
+  await page.getByRole('switch', {name: 'Zones'}).click()
+  await expect(page.locator('#practice-view')).toHaveClass(/without-zones/)
+  await page.getByRole('switch', {name: 'Zones'}).click()
+  await expect(page.locator('#practice-view')).not.toHaveClass(/without-zones/)
+  await page.getByRole('radio', {name: 'Glass', exact: true}).click()
+  await expect(page.locator('#toggleStyle')).toHaveAttribute('data-style', 'glass')
+  await page.setViewportSize({width: 375, height: 812})
+  expect(await fit(page)).toBe(true)
+  await shot(page, info, '08_mobile_hand_lab')
+  expect(errors).toEqual([])
+})
+
+test('private race invitation, synced passage, Lethal crash, and Garage', async ({context, page}, info) => {
+  const errors: string[] = []
+  context.on('page', p => p.on('pageerror', error => errors.push(error.message)))
+  page.on('pageerror', error => errors.push(error.message))
+  await context.addInitScript(name => {
+    if (location.protocol === 'http:' || location.protocol === 'https:') localStorage.setItem('typero.username', name)
+  }, username)
+  await page.goto('/race')
+  await expect(page.locator('.topbar')).toBeVisible()
+  await expect(page.locator('.workspace-rail')).toHaveCount(0)
+  await expect(page.locator('.race-lobby-wrap')).toBeVisible()
+  await expect(page.locator('.race-track-wrap')).toBeHidden()
+  await expect(page.locator('#race-track .race-lane')).toHaveCount(4)
+  await expect(page.locator('body')).toHaveAttribute('data-race-phase', 'idle')
+  await page.getByRole('switch', {name: 'Lethal mode'}).click()
+  await expect(page.locator('body')).toHaveAttribute('data-lethal', 'true')
+  await shot(page, info, '05_race_vs_dark')
+  await page.getByRole('button', {name: 'Create Private Track'}).click()
+  await expect(page).toHaveURL(/room=[A-Z]{4}$/)
+  const invite = new URL(page.url())
+  const opponent = await context.newPage()
+  await opponent.goto('/race')
+  await opponent.getByRole('button', {name: 'Join Room', exact: true}).click()
+  const room = opponent.getByRole('dialog', {name: 'Join a private track'})
+  await room.getByLabel('Room code').fill(invite.searchParams.get('room')!)
+  await room.getByRole('button', {name: 'Join Room', exact: true}).click()
+  await expect(opponent).toHaveURL(invite.href)
+  await expect(opponent.locator('[data-typero-overlay]')).toHaveCount(0)
+  await expect(opponent.locator('body')).toHaveAttribute('data-lethal', 'true')
+  const starts = [page, opponent].map(tab => tab.getByRole('button', {name: 'Start Race', exact: true}))
+  await Promise.all(starts.map(button => expect(button).toBeEnabled()))
+  await Promise.all(starts.map(button => button.dispatchEvent('click')))
+  await expect(page.locator('.race-lobby-wrap')).toBeHidden()
+  await expect(page.locator('.race-track-wrap')).toBeVisible()
+  await expect(page.locator('#race-input')).toBeEnabled({timeout: 16_000})
+  await expect(opponent.locator('#race-input')).toBeEnabled({timeout: 16_000})
+  const trackBox = await page.locator('#race-track').boundingBox()
+  const typingBox = await page.locator('.race-typing').boundingBox()
+  const topbarBox = await page.locator('.topbar').boundingBox()
+  expect(topbarBox!.height).toBeLessThanOrEqual(62)
+  expect(trackBox!.width).toBeGreaterThanOrEqual(700)
+  expect(trackBox!.y + trackBox!.height).toBeLessThanOrEqual(typingBox!.y + 2)
+  const passage = await page.locator('#race-passage').textContent()
+  expect(await opponent.locator('#race-passage').textContent()).toBe(passage)
+  await opponent.locator('#race-input').fill('~')
+  await expect(opponent.getByRole('dialog', {name: 'Race ended'})).toContainText(/crashed/i)
+  await page.locator('#race-input').fill(passage!.slice(0, Math.max(24, Math.floor(passage!.length * 0.45))))
+  await expect(page.locator('.race-passage .is-word').first()).toBeVisible()
+  await shot(page, info, '12_race_track_dark')
+  await page.locator('#race-input').fill(passage!)
+  await expect(page.locator('#race-podium')).toBeVisible()
+  await page.getByRole('button', {name: 'Back to Setup'}).click()
+  await expect(page.locator('.race-lobby-wrap')).toBeVisible()
+  await expect(page.locator('.race-track-wrap')).toBeHidden()
+  await page.getByRole('button', {name: 'Garage & Skins'}).click()
+  const garage = page.getByRole('dialog', {name: 'Garage', exact: true})
+  await garage.getByRole('button', {name: /Crimson Carbon/}).click()
+  await expect(garage.getByRole('button', {name: /Crimson Carbon/})).toHaveAttribute('aria-pressed', 'true')
+  await garage.getByRole('button', {name: 'Close', exact: true}).click()
+  await expect(garage).toBeHidden()
+  await opponent.close()
+  await page.getByRole('radio', {name: 'Aveno'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await page.getByRole('radio', {name: 'Code', exact: true}).click()
+  await expect(page.getByRole('radiogroup', {name: 'Code language'})).toBeVisible()
+  await page.getByRole('radio', {name: 'Words', exact: true}).click()
+  await page.getByRole('button', {name: 'Start Race', exact: true}).dispatchEvent('click')
+  await expect(page.locator('#race-input')).toBeEnabled({timeout: 16_000})
+  const lightPassage = await page.locator('#race-passage').textContent()
+  await page.locator('#race-input').fill(lightPassage!.slice(0, Math.max(20, Math.floor(lightPassage!.length * 0.35))))
+  await shot(page, info, '13_race_track_light')
+  await page.getByRole('button', {name: '« Leave Race'}).click()
+  await expect(page.locator('.race-lobby-wrap')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('onboarding validation, theme migration, and intact room links', async ({page}, info) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.addInitScript(() => localStorage.setItem('typero.theme', 'paper'))
+  await page.goto('/race-vs.html?room=ABCD')
+  await expect(page).toHaveURL(/\/welcome\?.*room=ABCD/)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(page.getByRole('heading', {name: 'Welcome to Typero.'})).toBeVisible()
+  await expect(page.locator('.wordmark')).toHaveText('typero')
+  await expect(page.locator('.wordmark img, .wordmark svg')).toHaveCount(0)
+  await shot(page, info, '07_username_gate')
+  await page.setViewportSize({width:375,height:812})
+  await expect.poll(() => fit(page)).toBe(true)
+  await shot(page, info, '09_mobile_welcome')
+  await page.getByRole('button', {name: 'Enter Typero'}).click()
+  const usernameInput = page.getByLabel('Username', {exact:true})
+  await expect(usernameInput).toHaveAttribute('aria-invalid', 'true')
+  await expect(usernameInput).toHaveCSS('opacity', '1')
+  expect(await usernameInput.evaluate(el => el.closest('[data-glass-host]') === null)).toBe(true)
+  await usernameInput.click()
+  await page.keyboard.type('sid user')
+  await expect(usernameInput).toHaveValue('siduser')
+  await usernameInput.fill('')
+  await usernameInput.type(username)
+  await expect(usernameInput).toHaveValue(username)
+  await usernameInput.press('Enter')
+  await expect(page).toHaveURL(/\/race\?room=ABCD$/)
+  await expect(page.locator('#private-status')).toContainText('ABCD')
+  expect(await fit(page)).toBe(true)
+  await page.goto('/welcome?next=type&edit=1')
+  await expect(page.getByRole('heading', {name: 'Change your username.'})).toBeVisible()
+  await expect(page.getByRole('button', {name: 'Save username'})).toBeVisible()
+  await expect(page.getByRole('button', {name: 'Cancel'})).toBeVisible()
+  const editInput = page.getByLabel('Username', {exact:true})
+  await editInput.fill('')
+  await editInput.type('sid_updated')
+  await expect(editInput).toHaveValue('sid_updated')
+  await page.getByRole('button', {name: 'Save username'}).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.locator('#typeroUserBadge')).toHaveText('@sid_updated')
+  expect(errors).toEqual([])
+})
+
+test('optional Supabase sign-in and sync through the React account dialog', async ({context, page, baseURL}) => {
+  const writes: unknown[] = []
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await context.addInitScript(({origin, name}) => {
+    localStorage.setItem('typero.username', name)
+    Object.assign(window, {TYPERO_SUPABASE: {url: origin, anonKey: 'local-fixture-key'}})
+  }, {origin: baseURL, name: username})
+  await context.route('**/auth/v1/authorize?**', route => {
+    const incoming = new URL(route.request().url())
+    const redirected = new URL(incoming.searchParams.get('redirect_to')!)
+    redirected.searchParams.set('code', incoming.searchParams.get('code_challenge')!)
+    return route.fulfill({status:302, headers:{location:redirected.href}})
+  })
+  await context.route('**/auth/v1/token?**', route => route.fulfill({
+    json: {access_token:'fixture-access', refresh_token:'fixture-refresh', expires_in:3600, user:{id:'f277296c-a69d-4095-94be-f8fd80afa2f5'}},
+  }))
+  await context.route('**/rest/v1/typero_saves**', route => {
+    if (route.request().method() === 'GET') return route.fulfill({json:[]})
+    writes.push(route.request().postDataJSON())
+    return route.fulfill({status:201})
+  })
+  await page.goto('/')
+  await page.getByRole('button', {name: 'Account', exact: true}).click()
+  await page.getByRole('button', {name: 'Sign in with GitHub'}).click()
+  await expect.poll(() => page.evaluate(() => Boolean(sessionStorage.getItem('typero.cloud.session')))).toBe(true)
+  await expect.poll(() => writes.length).toBeGreaterThan(0)
+  await page.getByRole('button', {name: 'Account', exact: true}).click()
+  await expect(page.getByRole('button', {name: 'Sync now'})).toBeVisible()
+  expect(errors).toEqual([])
+})

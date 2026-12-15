@@ -11,7 +11,8 @@
       var user = (localStorage.getItem("typero.username") || "").trim();
       if (!user) {
         const weak = new URLSearchParams(location.search).get("mode") === "weak-keys";
-        window.location.replace(weak ? "./welcome.html?mode=weak-keys" : "./welcome.html");
+        const progress = location.hash === "#typero-analytics";
+        window.location.replace(progress ? "./welcome.html?view=progress" : weak ? "./welcome.html?mode=weak-keys" : "./welcome.html");
       }
     } catch (e) {}
   </script>
@@ -27,6 +28,7 @@
   <link rel="apple-touch-icon" href="./assets/logo/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="css/sidebar.css">
+  <link rel="stylesheet" href="css/workspace.css">
   <script src="js/progression.js" defer></script>
   <script src="js/cloud-config.js" defer></script>
   <script src="js/cloud-sync.js" defer></script>
@@ -34,40 +36,50 @@
   <script src="js/analytics.js" defer></script>
   <script src="js/share-card.js" defer></script>
 </head>
-<body>
-  <div id="typeroIntroSplash" class="intro-splash" role="dialog" aria-modal="true" aria-label="Typero intro" hidden>
-    <video autoplay muted playsinline preload="none" aria-hidden="true"></video>
-    <button type="button" class="intro-skip">Skip intro</button>
-  </div>
+<body class="workspace workspace-type">
   <div class="app">
-    <!-- 1. header -->
     <header class="platform-header" data-page="index"></header>
+    <main class="typing-page">
+      <header class="workspace-heading type-heading">
+        <h1>Typing Test</h1>
+        <p class="hint">Start typing to begin.</p>
+      </header>
 
-    <!-- 2. test setup -->
     <section class="setup chrome" aria-label="Test setup">
-      <div id="lang-group" class="setup__group" data-active="Python" role="group" aria-label="Language">
+      <div id="lang-group" class="setup__group lens-control" style="--lens-count:5" data-active="Python" role="group" aria-label="Language">
         <button type="button" class="seg seg-btn active" data-lang="Python" aria-pressed="true">Python</button>
         <button type="button" class="seg seg-btn" data-lang="JavaScript" aria-pressed="false">JavaScript</button>
         <button type="button" class="seg seg-btn" data-lang="C++" aria-pressed="false">C++</button>
         <button type="button" class="seg seg-btn" data-lang="Java" aria-pressed="false">Java</button>
         <button type="button" class="seg seg-btn" data-lang="words" aria-pressed="false">Words</button>
       </div>
-      <div id="diff-group" class="setup__group" data-active="Easy" role="group" aria-label="Difficulty">
-        <button type="button" class="seg seg-btn active" data-diff="Easy" aria-pressed="true">Easy</button>
-        <button type="button" class="seg seg-btn" data-diff="Medium" aria-pressed="false">Medium</button>
-        <button type="button" class="seg seg-btn" data-diff="Hard" aria-pressed="false">Hard</button>
-      </div>
-      <div id="mode-group" class="setup__group" data-active="time" role="group" aria-label="Mode">
+      <div id="mode-group" class="setup__group lens-control" style="--lens-count:4" data-active="time" role="group" aria-label="Mode">
         <button type="button" class="seg mode-btn active" data-mode="time" aria-pressed="true">Time</button>
         <button type="button" class="seg mode-btn" data-mode="lines" aria-pressed="false">Lines</button>
         <button type="button" class="seg mode-btn" data-mode="snippet" aria-pressed="false">Snippet</button>
         <button type="button" class="seg mode-btn" data-mode="weak-keys" aria-pressed="false">Weak Keys</button>
       </div>
-      <div id="mode-sub" class="setup__group" role="group" aria-label="Length"></div>
+      <button type="button" id="test-options-button" class="platform-button" popovertarget="test-options">
+        Test settings <span id="test-settings-summary"></span>
+      </button>
+      <div id="test-options" class="workspace-popover" popover>
+        <h2>Test settings</h2>
+        <p>Difficulty</p>
+        <div id="diff-group" class="setup__group lens-control" style="--lens-count:3" data-active="Easy" role="group" aria-label="Difficulty">
+          <button type="button" class="seg seg-btn active" data-diff="Easy" aria-pressed="true">Easy</button>
+          <button type="button" class="seg seg-btn" data-diff="Medium" aria-pressed="false">Medium</button>
+          <button type="button" class="seg seg-btn" data-diff="Hard" aria-pressed="false">Hard</button>
+        </div>
+        <div id="test-length">
+          <p id="test-length-label">Duration</p>
+          <div id="mode-sub" class="setup__group" role="group" aria-labelledby="test-length-label"></div>
+        </div>
+      </div>
     </section>
 
-    <!-- 3. live readout -->
+    <div class="typing-layout">
     <section id="live-stats" class="readout" aria-label="Live stats">
+      <h2>Live run</h2>
       <div class="stat stat--primary"><span class="stat__num" id="wpm">0</span><span class="stat__label">wpm</span></div>
       <div class="stat"><span class="stat__num" id="acc">100%</span><span class="stat__label">accuracy</span></div>
       <div id="lines-stat" class="stat" hidden><span class="stat__num" id="lines-prog">0 / 15</span><span class="stat__label">lines</span></div>
@@ -76,8 +88,7 @@
       <div class="progress" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
     </section>
 
-    <!-- 4. editor -->
-    <main class="stage">
+    <div class="stage">
       <section class="editor editor-shell" aria-label="Typing area">
         <div class="editor__in">
           <div class="editor__head">
@@ -91,9 +102,9 @@
           <div class="results" id="results" hidden></div>
         </div>
       </section>
-    </main>
+    </div>
+    </div>
 
-    <!-- 5. status bar -->
     <footer class="status">
       <span data-status="lang">Python</span>
       <span data-status="diff">Easy</span>
@@ -101,9 +112,10 @@
       <span class="hint">Timer starts on your first key. Esc restarts.</span>
       <span data-status="pos">Ln 1, Col 1</span>
     </footer>
+    </main>
+    <main id="typero-analytics" class="analytics-panel" tabindex="-1" aria-label="Typing analytics" hidden></main>
   </div>
 
-  <section id="typero-analytics" class="analytics-panel" tabindex="-1" aria-label="Typing analytics"></section>
   <!-- Custom value modal for time / lines mode -->
   <div id="custom-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-card">

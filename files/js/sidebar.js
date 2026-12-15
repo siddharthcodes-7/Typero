@@ -37,7 +37,17 @@
   const drawer = dialog("typero-sidebar", "Typero", "platform-drawer");
   const garage = dialog("typero-garage", "Garage");
   const account = dialog("typero-account", "Cloud Sync");
-  const openDrawer = () => { if (!document.querySelector("dialog[open], .intro-splash:not([hidden]):not(.is-leaving)")) drawer.showModal(); };
+  const toast = node("div", "", "workspace-toast");
+  toast.setAttribute("role", "status");
+  document.body.append(toast);
+  let toastTimer;
+  window.TyperoFeedback = (message, host = document.body) => {
+    clearTimeout(toastTimer);
+    if (toast.parentElement !== host) host.append(toast);
+    toast.textContent = message;
+    toastTimer = setTimeout(() => { toast.textContent = ""; }, 3200);
+  };
+  const openDrawer = () => { if (!document.querySelector("dialog[open]")) drawer.showModal(); };
   const menu = button("☰", openDrawer);
   menu.setAttribute("aria-label", "Open navigation");
   menu.setAttribute("aria-controls", drawer.id);
@@ -48,22 +58,22 @@
   const brand = node("a", "", "brand platform-brand");
   brand.href = "./index.html";
   brand.setAttribute("aria-label", "Typero home");
-  brand.innerHTML = '<img src="./assets/logo/glass-128.webp" alt="" class="brand__logo" width="28" height="28"><span>typero</span>';
+  brand.innerHTML = '<span>typero</span>';
   const profile = node("a", "", "user-badge");
   profile.id = "typeroUserBadge";
   profile.href = "./welcome.html?edit=1&next=" + route + ".html";
   profile.title = "Change username";
   const streak = node("span", "", "platform-streak");
   streak.id = "typero-streak";
-  header.append(menu, brand, profile, streak);
+  header.append(menu, brand, streak, profile);
 
   function refresh() {
     let name = "driver";
     try { name = (localStorage.getItem("typero.username") || name).trim().replace(/^@+/, ""); } catch {}
     profile.textContent = "@" + name;
     const count = progress.getStats().streak;
-    streak.textContent = "🔥 " + count + "d";
-    streak.setAttribute("aria-label", "Daily streak, " + count + " days");
+    streak.textContent = count + "-day streak";
+    streak.setAttribute("aria-label", count + (count === 1 ? " day" : " days") + " in your current streak");
   }
   refresh();
   window.addEventListener("typero:save", refresh);
@@ -71,28 +81,67 @@
   const navigation = node("nav", "", "platform-links");
   navigation.setAttribute("aria-label", "Practice modes");
   const links = [
-    ["Typing Test", "./index.html", route === "index"],
-    ["Hand Gesture Course", "./hand-gesture.html", route === "hand-gesture"],
-    ["Race VS", "./race-vs.html", route === "race-vs"],
-    ["Weak Keys Trainer", "./index.html?mode=weak-keys", false]
+    ["Typing Test", "Type", "./index.html", "index", "M3 7h18v10H3z M6 10h2m3 0h2m3 0h2M6 14h2m3 0h7"],
+    ["Hand Gesture Course", "Learn", "./hand-gesture.html", "hand-gesture", "M12 6v14M3 5c4-1 6 0 9 2 3-2 5-3 9-2v13c-4-1-6 0-9 2-3-2-5-3-9-2z"],
+    ["Race VS", "Race", "./race-vs.html", "race-vs", "M5 21V4m0 1c5-5 9 5 14 0v10c-5 5-9-5-14 0"],
+    ["Analytics & Heatmap", "Progress", "./index.html#typero-analytics", "progress", "M4 4v16h16M8 15l4-5 4 2 4-6"],
+    ["Weak Keys Trainer", "", "./index.html?mode=weak-keys", "weak"]
   ];
-  for (const [label, href, active] of links) {
+  const rail = node("aside", "", "workspace-rail");
+  const primary = node("nav", "", "workspace-nav");
+  primary.setAttribute("aria-label", "Workspace");
+  rail.append(brand.cloneNode(true), primary);
+  header.before(rail);
+  function icon(path) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const line = document.createElementNS(svg.namespaceURI, "path");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    line.setAttribute("d", path);
+    svg.append(line);
+    return svg;
+  }
+  for (const [label, shortLabel, href, page, path] of links) {
     const link = node("a", label);
     link.href = href;
-    if (active) link.setAttribute("aria-current", "page");
+    link.dataset.destination = page;
     navigation.append(link);
+    if (shortLabel) {
+      const item = link.cloneNode(false);
+      item.append(icon(path), node("span", shortLabel));
+      primary.append(item);
+    }
   }
   drawer.append(navigation);
-  if (route === "index") {
-    window.addEventListener("typero:typing-mode", event => {
-      const weak = event.detail === "weak-keys";
-      const [active, inactive] = weak
-        ? [navigation.lastElementChild, navigation.firstElementChild]
-        : [navigation.firstElementChild, navigation.lastElementChild];
-      active.setAttribute("aria-current", "page");
-      inactive.removeAttribute("aria-current");
-    });
+  let typingMode = new URLSearchParams(location.search).get("mode");
+  function updateNavigation() {
+    const isProgress = route === "index" && location.hash === "#typero-analytics";
+    const active = isProgress ? "progress" : route;
+    if (route === "index") {
+      document.querySelector(".typing-page").hidden = isProgress;
+      document.getElementById("typero-analytics").hidden = !isProgress;
+      document.body.classList.toggle("workspace-progress", isProgress);
+      const next = new URLSearchParams({edit:"1", next:"index.html"});
+      if (isProgress) next.set("view", "progress");
+      else if (typingMode === "weak-keys") next.set("mode", "weak-keys");
+      profile.href = "./welcome.html?" + next;
+    }
+    for (const link of [...primary.children, ...navigation.children]) {
+      const current = link.parentElement === navigation && active === "index" && typingMode === "weak-keys" ? "weak" : active;
+      if (link.dataset.destination === current) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
   }
+  updateNavigation();
+  window.addEventListener("typero:typing-mode", event => { typingMode = event.detail; updateNavigation(); });
+  if (route === "index") window.addEventListener("hashchange", () => {
+    updateNavigation();
+    const panel = document.getElementById("typero-analytics");
+    if (!panel.hidden) { panel.focus({preventScroll:true}); window.scrollTo(0, 0); }
+  });
+  navigation.addEventListener("click", event => {
+    if (event.target.closest("a")) drawer.close();
+  });
 
   function openGarage() {
     renderGarage();
@@ -117,7 +166,11 @@
       for (const item of progress.registry.filter(item => item.group === group)) {
         const unlocked = item.meets(stats);
         const equipped = progress.selected(group)?.id === item.id;
-        const itemButton = button("", () => { progress.equip(group, item.id); renderGarage(item.id); });
+        const itemButton = button("", () => {
+          progress.equip(group, item.id);
+          renderGarage(item.id);
+          window.TyperoFeedback(item.label + " equipped", garage);
+        });
         itemButton.dataset.reward = item.id;
         const icon = node("span", "", "garage-swatch");
         icon.style.setProperty("--reward", item.color);
@@ -130,27 +183,25 @@
     }
     if (focus) garageBody.querySelector('[data-reward="' + focus + '"]')?.focus({preventScroll:true});
   }
-  function openAnalytics() {
-    drawer.close();
-    if (route === "index") {
-      const el = document.getElementById("typero-analytics");
-      el?.scrollIntoView({block:"start"});
-      el?.focus({preventScroll:true});
-    } else location.href = "./index.html#typero-analytics";
-  }
-
   const progressionNav = node("div", "", "platform-links");
-  progressionNav.append(node("h3","Progression"), button("Garage & Skins", openGarage), button("Analytics & Heatmap", openAnalytics));
+  progressionNav.append(button("Garage & Skins", openGarage));
   const leaderboard = node("a","Global Leaderboard");
   leaderboard.href = "./race-vs.html#global-leaderboard";
   progressionNav.append(leaderboard);
   drawer.append(progressionNav);
-  const appearance = node("fieldset", "", "theme-switch platform-theme");
+  const appearance = node("fieldset", "", "theme-switch platform-theme lens-control");
   appearance.innerHTML = '<legend>Appearance</legend><label><input type="radio" name="theme" value="abyss" aria-label="Abyss"><span>Abyss</span></label><label><input type="radio" name="theme" value="paper" aria-label="Paper"><span>Paper</span></label>';
-  drawer.append(appearance, button("Account / Cloud Sync", () => {
+  function openAccount() {
     drawer.close();
     account.showModal();
-  }));
+  }
+  drawer.append(appearance, button("Account / Cloud Sync", openAccount));
+  const utility = node("div", "", "workspace-utility");
+  utility.append(button("Garage", openGarage), button("Appearance", () => {
+    openDrawer();
+    appearance.querySelector("input:checked")?.focus();
+  }), button("Account", openAccount));
+  rail.append(utility);
   window.TyperoCloud?.mountAccount(account, profile.href);
   header.addEventListener("click", event => {
     if (event.target === menu) menu.setAttribute("aria-expanded", String(drawer.open));

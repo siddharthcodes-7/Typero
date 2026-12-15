@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" class="dark" data-theme="dark">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
+    <link rel="icon" href="/t-logo/favicon.ico">
+    <link rel="apple-touch-icon" href="/t-logo/apple-touch-icon.png">
+    <title>Typero</title>
+    <style>
+      html[data-theme="dark"] { background-color: #000000 }
+      html[data-theme="light"] { background-color: #fafaf9 }
+    </style>
+    <script>
+      try {
+        const theme = localStorage.getItem("typero-theme") ?? localStorage.getItem("typero.theme")
+        if (["light", "paper", "aveno"].includes(theme)) {
+          document.documentElement.dataset.theme = "light"
+          document.documentElement.classList.remove("dark")
+        }
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

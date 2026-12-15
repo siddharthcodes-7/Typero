@@ -25,6 +25,7 @@
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"
     integrity="sha384-g4NTh/Iv5PPU4xPyhEWqPcwtNXOvdaDI8LLnyYfyNZOjKJeYQyjzQ9X5275eBjpt" crossorigin="anonymous"></script>
   <link rel="stylesheet" href="css/sidebar.css">
+  <link rel="stylesheet" href="css/workspace.css">
   <script src="js/progression.js" defer></script>
   <script src="js/cloud-config.js" defer></script>
   <script src="js/cloud-sync.js" defer></script>
@@ -36,32 +37,34 @@
   <script src="hand-gesture.js" defer></script>
   <script src="js/course.js" defer></script>
 </head>
-<body>
+<body class="workspace workspace-learn">
   <div class="practice">
     <header class="platform-header" data-page="hand-gesture"></header>
-    <section id="course-hub" aria-label="Hand Gesture Course"></section>
+    <main id="course-hub" aria-label="Hand Gesture Course"></main>
     <main id="practice-view" hidden>
       <div class="practice-toolbar">
         <button type="button" class="platform-button" id="course-back">← Course roadmap</button>
-        <div id="course-task-heading"></div>
+        <h1 id="course-task-heading"></h1>
         <div id="course-live" aria-label="Live practice statistics">0 WPM · 100%</div>
       </div>
       <p id="course-feedback" role="status" hidden></p>
       <button type="button" class="platform-button" id="course-retry" hidden>Retry task</button>
-      <div class="languages" role="group" aria-label="Practice language">
+      <div class="languages lens-control" style="--lens-count:4" role="group" aria-label="Practice language">
         <button aria-pressed="true">Python</button>
         <button aria-pressed="false">JavaScript</button>
         <button aria-pressed="false">C++</button>
         <button aria-pressed="false">Java</button>
       </div>
-      <h1 class="sr-only">Learn Coding Hand Gesture</h1>
       <div id="lesson" tabindex="0" role="region" aria-label="Code practice. Type the highlighted character. Escape restarts."></div>
       <div class="controls">
         <div id="coach" role="status" aria-atomic="true">Loading code…</div>
         <div class="actions">
-          <button id="toggleStyle" data-style="skin" aria-pressed="false" title="Switch 3D hand material between Natural Skin and Liquid Glass">3D <span>Skin</span></button>
-          <button id="toggleZones" aria-pressed="true" aria-controls="keyboard hands coach">Zones <span>On</span></button>
-          <button id="toggleHands" aria-pressed="true" aria-controls="hands">Hands <span>On</span></button>
+          <button id="toggleStyle" class="material-switch" data-style="skin" aria-pressed="false" title="Switch 3D hand material between Natural Skin and Liquid Glass">
+            <span class="sr-only">Skin</span>
+            <b aria-hidden="true">Skin</b><b aria-hidden="true">Glass</b>
+          </button>
+          <button id="toggleZones" class="glass-toggle" aria-pressed="true" aria-controls="keyboard hands coach">Zones <span>On</span></button>
+          <button id="toggleHands" class="glass-toggle" aria-pressed="true" aria-controls="hands">Hands <span>On</span></button>
           <button id="restart">Restart <kbd>Esc</kbd></button>
           <button id="next">Next line →</button>
         </div>

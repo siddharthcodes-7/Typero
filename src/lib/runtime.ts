@@ -1,0 +1,129 @@
+import snippets from '../../files/snippets.js?url'
+import typing from '../../files/script.js?url'
+import typingUI from '../../files/ui.js?url'
+import curriculum from '../../files/data/course-curriculum.js?url'
+import handRig from '../../files/hand-3d.js?url'
+import handPractice from '../../files/hand-gesture.js?url'
+import race from '../../files/race-vs.js?url'
+import three from 'three/build/three.min.js?url'
+import gsap from 'gsap/dist/gsap.min.js?url'
+
+export type Route = 'type' | 'practice' | 'learn' | 'race' | 'progress' | 'welcome'
+export type Stats = { peak: number; streak: number; wins: number; bestStreak: number }
+export type Result = { id: string; wpm: number; accuracy: number; ms: number; time?: number; consistency?: number; mode?: string }
+export type TyperoTelemetryRun = {
+  keys: Record<string, { attempts: number; missed: number; latency: number; samples: number }>
+  grams: Record<string, number>
+  bins: { net?: number; raw?: number; errors?: number }[]
+  previous: number
+  errors: number
+}
+export type Reward = { id: string; group: string; label: string; color: string; rule: string; meets: (stats: Stats) => boolean }
+export type Unit = { id: string; title: string; tasks: { label: string; text: string }[] }
+export type Achievement = { title: string; units: Unit[] }
+export type Run = Result & { date: number; points?: { net: number; raw: number; errors: number }[] }
+
+declare global {
+  interface Window {
+    TyperoProgress: {
+      read: <T>(key: string, fallback: T) => T
+      write: (key: string, value: unknown) => void
+      record: (result: Result) => Result
+      getStats: () => Stats
+      registry: Reward[]
+      selected: (group: string) => Reward | null
+      equip: (group: string, id: string) => void
+    }
+    TyperoAnalytics: {
+      session: () => TyperoTelemetryRun
+      press: (run: TyperoTelemetryRun, target: string, correct: boolean, at: number, context?: string) => void
+      sample: (run: TyperoTelemetryRun, elapsed: number, net: number, raw: number) => void
+      finish: (run: TyperoTelemetryRun, result: Result) => Run
+      consistency: (series: { net: number; raw: number; errors: number }[]) => number
+      show: (data?: Run) => void
+      weak: (includeBigrams?: boolean) => string[]
+    }
+    TyperoCloud: {
+      mountAccount: (host: HTMLElement, editURL: string) => (() => void) | void
+    }
+    TyperoShare: {
+      button: (result: Result) => HTMLButtonElement
+      makeCard: (result: Result) => HTMLCanvasElement
+    }
+    TyperoCurriculum: Achievement[]
+    TyperoHandPractice: {
+      pause: () => void
+      free: (enabled: boolean) => void
+      load: (value: string, complete: (result: Result) => void) => void
+    }
+    TyperoFeedback?: (message: string) => void
+  }
+}
+
+function script(src: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tag = document.createElement('script')
+    tag.src = src
+    tag.onload = () => resolve()
+    tag.onerror = () => reject(new Error('Unable to load ' + src))
+    document.head.append(tag)
+  })
+}
+
+export async function pageRuntime(route: Route) {
+  if (route === 'progress') {
+    window.TyperoAnalytics.show()
+    return
+  }
+  if (route === 'practice') {
+    await script(snippets)
+    await script(typing)
+    await script(typingUI)
+  } else if (route === 'learn') {
+    await Promise.all([script(snippets), script(three), script(gsap), script(curriculum)])
+    await script(handRig)
+    await script(handPractice)
+  } else if (route === 'race') {
+    await script(snippets)
+    await script(race)
+  }
+}
+
+export function getRoute(): Route {
+  if (location.pathname === '/practice') return 'practice'
+  if (location.pathname === '/learn' || location.pathname.endsWith('/hand-gesture.html')) return 'learn'
+  if (location.pathname === '/race' || location.pathname.endsWith('/race-vs.html')) return 'race'
+  if (location.pathname === '/welcome' || location.pathname.endsWith('/welcome.html')) return 'welcome'
+  if (location.pathname === '/progress' || location.hash === '#typero-analytics') return 'progress'
+  if (new URLSearchParams(location.search).get('mode') === 'weak-keys') return 'practice'
+  return 'type'
+}
+
+export const hrefs: Record<Route, string> = { type: '/', practice: '/practice', learn: '/learn', race: '/race', progress: '/progress', welcome: '/welcome' }
+export const readName = () => {
+  try { return (localStorage.getItem('typero.username') ?? '').trim().replace(/^@+/, '') } catch { return '' }
+}
+
+export function welcomeURL(route: Route, edit = false) {
+  const params = new URLSearchParams({ next: route })
+  if (edit) params.set('edit', '1')
+  const current = new URLSearchParams(location.search)
+  for (const key of ['room', 'mode', 'practice']) {
+    const value = current.get(key)
+    if (value) params.set(key, value)
+  }
+  return '/welcome?' + params
+}
+
+export function welcomeDestination() {
+  const params = new URLSearchParams(location.search)
+  const next = params.get('next')?.replace(/^\.\//, '')
+  if (next === 'race' || next === 'race-vs.html') {
+    const room = params.get('room') ?? ''
+    return '/race' + (/^[a-z]{4}$/i.test(room) ? '?room=' + room.toUpperCase() : '')
+  }
+  if (next === 'learn' || next === 'hand-gesture.html') return '/learn' + (params.get('practice') === 'free' ? '?practice=free' : '')
+  if (next === 'progress' || params.get('view') === 'progress') return '/progress'
+  if (next === 'practice' || params.get('mode') === 'weak-keys') return '/practice' + (params.get('mode') === 'weak-keys' ? '?mode=weak-keys' : '')
+  return '/'
+}

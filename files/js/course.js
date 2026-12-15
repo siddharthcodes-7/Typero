@@ -89,18 +89,38 @@
     const p=progress(), selected=curriculum[tab];
     const total=selected.units.length*15;
     const done=selected.units.reduce((sum,unit)=>sum+count(p,unit),0);
-    const banner=node("div","","course-banner"), bar=node("div","","course-card-head");
-    banner.append(node("h1","Hand Gesture Course"),node("p",selected.title+" · "+Math.round(done*100/total)+"% complete"));
-    bar.append(button("Free Code Practice",()=>{active=null;beginView("Free Code Practice",true);}));
-    if(done===total)bar.append(button("Achievement certificate",()=>certificate(selected)));
-    banner.append(bar);
-    const layout=node("div","","course-layout"), rail=node("div","","course-rail"), cards=node("div","","course-units");
+    const banner=node("header","","workspace-heading");
+    banner.append(node("h1","Hand Gesture Course"),node("p","Build touch-typing habits with real code and live finger guidance."));
+    const rail=node("div","","course-rail lens-control"), cards=node("div","","course-units");
+    rail.style.setProperty("--lens-count",curriculum.length);
+    rail.setAttribute("role","group");
+    rail.setAttribute("aria-label","Achievements");
     curriculum.forEach((a,i)=>{
       const control=button(a.title,()=>{tab=i;render();hub.querySelector(".course-rail").children[i]?.focus();});
       control.setAttribute("aria-pressed",String(tab===i));rail.append(control);
     });
     const weak=window.TyperoAnalytics.weak(false).filter(ch=>/^[\x21-\x7e]$/.test(ch)).slice(0,4);
-    rail.append(button(weak.length?"Your Problem Keys · "+weak.join(" "):"Your Problem Keys",()=>{
+    const next=selected.units.find(unit=>openUnit(p,unit)&&count(p,unit)<15);
+    const features=node("div","","course-features");
+    const resume=node("section","","course-feature course-feature--resume");
+    const meter=node("progress");
+    meter.max=total;
+    meter.value=done;
+    meter.setAttribute("aria-label",selected.title+" completed tasks");
+    resume.append(node("p",selected.title,"workspace-label"),
+      node("h2",next?.title|| (done===total?"Achievement complete":"Continue the roadmap")),
+      node("p",next?"Task "+(count(p,next)+1)+" of 15 · "+done+" of "+total+" in this achievement":
+        done===total?"All "+ total +" tasks complete.":"Complete the previous achievement to unlock these units.","platform-muted"),
+      meter);
+    if(next)resume.append(button(done?"Resume lesson":"Start course",()=>launch(next,tab,count(p,next))));
+    if(done===total)resume.append(button("Achievement certificate",()=>certificate(selected)));
+    const free=node("section","","course-feature");
+    free.append(node("h2","Free Code Practice"),node("p","Choose a language and practice at your own pace.","platform-muted"),
+      button("Free Code Practice",()=>{active=null;beginView("Free Code Practice",true);}));
+    const weakCard=node("section","","course-feature");
+    weakCard.append(node("h2","Your Problem Keys"),
+      node("p",weak.length?weak.join("  "):"Finish a typing test to identify keys to practice.",weak.length?"course-problem-keys":"platform-muted"),
+      button("Practice problem keys",()=>{
       if(!weak.length){location.href="./index.html?mode=weak-keys";return;}
       active=null;
       beginView("Your Problem Keys · "+weak.join(" "),false);
@@ -110,9 +130,14 @@
         feedback.hidden=false;
       });
     }));
+    features.append(resume,free,weakCard);
+    const roadmap=node("section","","course-roadmap");
+    const roadmapHeading=node("h2","Lesson roadmap");
+    roadmap.append(roadmapHeading,rail,cards);
     selected.units.forEach((unit,i)=>{
       const finished=count(p,unit), unlocked=openUnit(p,unit);
       const card=node("section","","course-card");
+      card.dataset.locked=String(!unlocked);
       const group=node("div","","course-card-head");
       const control=button(!unlocked?"Locked":finished===15?"Restart":finished?"Resume · "+(finished+1)+"/15":"Start",
         ()=>launch(unit,tab,finished===15?0:finished));
@@ -128,8 +153,7 @@
         Math.round(records.reduce((sum,x)=>sum+x.ms,0)/1000)+"s practiced" : finished+" of 15 tasks complete","platform-muted"));
       cards.append(card);
     });
-    layout.append(rail,cards);
-    hub.replaceChildren(banner,layout);
+    hub.replaceChildren(banner,features,roadmap);
   }
   document.getElementById("course-back").addEventListener("click", showHub);
   retry.addEventListener("click",()=>{if(active)launch(active.unit,active.achievement,active.index);});

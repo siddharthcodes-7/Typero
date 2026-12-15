@@ -97,6 +97,8 @@
   let spans = [];
   let renderedCount = 0;
   let renderedError = false;
+  let renderedWordStart = -1;
+  let renderedWordEnd = -1;
   let previousInput = "";
   let attempts = 0;
   let mistakes = 0;
@@ -166,7 +168,10 @@
     document.body.dataset.racePhase = next;
     const locked = next !== "idle" && next !== "finished";
     for (const control of [...modeButtons, language, lethalToggle, $("race-new"), $("race-private"),
-      $("race-leave-room"), ...$("race-join").querySelectorAll("button,input")]) control.disabled = locked;
+      $("race-leave-room"), $("race-join-open"), ...$("race-join").querySelectorAll("button,input")]) {
+      if (control) control.disabled = locked;
+    }
+    if (locked) $("race-join-dialog").close();
     input.disabled = next !== "racing";
     input.readOnly = input.disabled;
     $("race-start-label").textContent = next === "finished" ? "Start New Race" : "Start Race";
@@ -192,9 +197,11 @@
   }
 
   function applyTheme(value) {
+    if (["dark","light"].includes(document.documentElement.dataset.theme)) return;
     const theme = themes.includes(value) ? value : "abyss";
     document.documentElement.dataset.theme = theme;
-    document.querySelector('input[name="theme"][value="' + theme + '"]').checked = true;
+    const radio = document.querySelector('input[name="theme"][value="' + theme + '"]');
+    if (radio) radio.checked = true;
   }
 
   function loadHistory() {
@@ -291,6 +298,9 @@
     passage.scrollTop = 0;
     renderedCount = 0;
     renderedError = false;
+    renderedWordStart = -1;
+    renderedWordEnd = -1;
+    updateWordHighlight(0);
     spans[0]?.classList.add("is-cur");
     $("race-passage-title").textContent = title;
     input.maxLength = content.length;
@@ -370,6 +380,7 @@
     };
     search = null;
     setPhase("countdown");
+    input.placeholder = "Get ready...";
     setPassage(packet.text, packet.title);
     $("race-help").textContent = race.lethal ? "One mistake ends the race." : "Fix typos before continuing. Use Enter for a new line.";
     const left = clamp(Math.ceil((startAt - performance.now()) / 1000), 1, 3);
@@ -629,12 +640,19 @@
       setPhase("racing");
       input.placeholder = "Type the passage here…";
       setStatus("Go!", "go");
+      const typing = input.closest(".race-typing");
+      const bounds = typing.getBoundingClientRect();
+      const telemetryEl = document.querySelector(".race-telemetry");
+      const bottomLimit = telemetryEl ? telemetryEl.getBoundingClientRect().top : window.innerHeight;
+      if (bounds.top < 0 || bounds.bottom > bottomLimit) {
+        typing.scrollIntoView({ block: "center" });
+      }
       input.focus({ preventScroll: true });
     }
     if (now - lastPaint < 235) return;
     lastPaint = now;
     const elapsed = Math.min(maxRaceMs, Math.floor(now - race.startAt));
-    if (phase === "racing" && elapsed > 1500) setStatus("Race in progress", "go");
+    if (phase === "racing" && elapsed > 1500) setStatus("Race in progress", "faded");
     paintRace(elapsed);
     if (phase === "racing" && race.local.seq > 0) announceProgress(elapsed);
     if (elapsed >= maxRaceMs || race.grid.every(racer => racer.done != null || racer.left)) {
@@ -655,6 +673,23 @@
     return size;
   }
 
+  function updateWordHighlight(count) {
+    let wStart = -1;
+    let wEnd = -1;
+    const txt = race?.text || "";
+    if (count < txt.length && !/\s/.test(txt[count])) {
+      wStart = count;
+      while (wStart > 0 && !/\s/.test(txt[wStart - 1])) wStart--;
+      wEnd = count + 1;
+      while (wEnd < txt.length && !/\s/.test(txt[wEnd])) wEnd++;
+    }
+    if (wStart === renderedWordStart && wEnd === renderedWordEnd) return;
+    for (let i = renderedWordStart; i >= 0 && i < renderedWordEnd; i++) spans[i]?.classList.remove("is-word");
+    for (let i = wStart; i >= 0 && i < wEnd; i++) spans[i]?.classList.add("is-word");
+    renderedWordStart = wStart;
+    renderedWordEnd = wEnd;
+  }
+
   function paintText(count, invalid) {
     for (let i = Math.min(count, renderedCount); i < Math.max(count, renderedCount); i++) {
       spans[i].classList.toggle("is-ok", i < count);
@@ -664,6 +699,7 @@
       spans[count]?.classList.add(invalid ? "is-bad" : "is-cur");
       renderedCount = count;
       renderedError = invalid;
+      updateWordHighlight(count);
     }
     const active = spans[count];
     if (active && (active.offsetTop < passage.scrollTop ||
@@ -760,6 +796,12 @@
   });
   $("race-new").addEventListener("click", startMatch);
   $("race-again").addEventListener("click", startMatch);
+  for (const exitId of ["race-cancel", "race-back-setup"]) {
+    $(exitId)?.addEventListener("click", () => {
+      readyLobby();
+      $("race-new")?.focus();
+    });
+  }
   lethalToggle.addEventListener("click", () => {
     setLethal(!lethalMode);
     readyLobby();
@@ -782,14 +824,24 @@
     const code=Array.from(crypto.getRandomValues(new Uint8Array(4)),n=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[n%26]).join("");
     changeRoom(code);
   });
+  const joinDialog = $("race-join-dialog");
+  if (!document.getElementById("root")) $("race-join-open").addEventListener("click", () => joinDialog.showModal());
+  $("race-join-close").addEventListener("click", () => joinDialog.close());
   $("race-join").addEventListener("submit",event=>{
     event.preventDefault();
     const code=$("race-room").value.trim().toUpperCase();
-    if (/^[A-Z]{4}$/.test(code)) changeRoom(code);
+    if (/^[A-Z]{4}$/.test(code)) {
+      changeRoom(code);
+      joinDialog.close();
+    }
   });
   $("race-leave-room").addEventListener("click",()=>changeRoom(""));
   $("race-invite").addEventListener("click",async()=>{
-    try { await navigator.clipboard.writeText(location.href); $("private-status").textContent="Invite copied · "+roomCode; }
+    try {
+      await navigator.clipboard.writeText(location.href);
+      $("private-status").textContent="Invite copied · "+roomCode;
+      window.TyperoFeedback?.("Invite link copied");
+    }
     catch {
       const field=$("invite-url");
       field.hidden=false;field.value=location.href;field.select();
@@ -821,7 +873,10 @@
     showScores();
   });
   document.addEventListener("keydown", event => {
-    if (document.querySelector("dialog[open]") || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
+    const active = document.activeElement;
+    if (active?.matches?.("input, textarea, select") || active?.isContentEditable ||
+        event.target?.closest?.("input, textarea, select, [contenteditable]")) return;
+    if (document.querySelector("dialog[open], [data-typero-overlay]") || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
     if (event.key === "Escape" && phase !== "idle") {
       event.preventDefault();
       readyLobby();
@@ -832,19 +887,23 @@
       startMatch();
     }
   });
-  document.querySelector(".theme-switch").addEventListener("change", event => {
+  document.querySelector(".theme-switch")?.addEventListener("change", event => {
     applyTheme(event.target.value);
     write("typero.theme", event.target.value);
   });
   window.addEventListener("storage", event => {
     if (event.key === "typero.theme") applyTheme(event.newValue);
     if (event.key === historyKey || event.key === "typero.username") showScores();
-    if (event.key === "typero.username") $("typeroUserBadge").textContent = "@" + username();
+    if (event.key === "typero.username") {
+      const badge = $("typeroUserBadge");
+      if (badge) badge.textContent = "@" + username();
+    }
     if (event.key === "typero.garage.v1") syncGarage();
   });
   window.addEventListener("pagehide", leaveRace);
   window.addEventListener("pageshow", event => { if (event.persisted) readyLobby(); });
-  $("typeroUserBadge").textContent = "@" + username();
+  const badgeEl = $("typeroUserBadge");
+  if (badgeEl) badgeEl.textContent = "@" + username();
   applyTheme(document.documentElement.dataset.theme);
   showScores();
   setLethal(false);
