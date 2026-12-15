@@ -31,6 +31,7 @@
   <script src="js/analytics.js" defer></script>
   <script src="js/share-card.js" defer></script>
   <script src="snippets.js" defer></script>
+  <script src="js/supercar.js" defer></script>
   <script src="race-vs.js" defer></script>
 </head>
 <body class="race-page workspace workspace-race">
@@ -94,9 +95,12 @@
           <label for="race-input" id="race-passage-title">Passage</label>
           <span id="race-help">Choose a mode, then start the race.</span>
         </div>
-        <pre id="race-passage" class="race-passage" aria-label="Text to type"></pre>
-        <textarea id="race-input" rows="2" placeholder="Click Start Race to begin…" disabled readonly spellcheck="false"
-          autocomplete="off" autocapitalize="off" autocorrect="off" aria-describedby="race-help"></textarea>
+        <div class="race-passage-frame">
+          <pre id="race-passage" class="race-passage" aria-label="Text to type"></pre>
+          <i id="race-caret" class="race-caret" aria-hidden="true"></i>
+          <textarea id="race-input" rows="1" disabled readonly spellcheck="false"
+            autocomplete="off" autocapitalize="off" autocorrect="off" aria-describedby="race-help"></textarea>
+        </div>
       </div>
       <section id="race-podium" class="race-podium" aria-labelledby="race-result" hidden>
         <div><h2 id="race-result" tabindex="-1"></h2><p id="race-summary"></p></div>

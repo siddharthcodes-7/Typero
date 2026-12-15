@@ -2,6 +2,7 @@
 .vercel/
 node_modules/
 dist/
+.env*
 playwright-report/
 test-results/
 files.bak/

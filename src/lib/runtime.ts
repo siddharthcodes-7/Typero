@@ -25,6 +25,7 @@ export type Run = Result & { date: number; points?: { net: number; raw: number; 
 
 declare global {
   interface Window {
+    TyperoSupercar: string
     TyperoProgress: {
       read: <T>(key: string, fallback: T) => T
       write: (key: string, value: unknown) => void

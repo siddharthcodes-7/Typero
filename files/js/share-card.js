@@ -8,10 +8,10 @@
     const ctx=canvas.getContext("2d");
     const obsidian=document.documentElement.dataset.theme==="dark";
     const colors=obsidian?getComputedStyle(document.documentElement):null;
-    const accent=colors?.getPropertyValue("--accent-bright").trim()??"#ccf500";
-    const rim=colors?.getPropertyValue("--accent-border").trim()??"#ccf50066";
+    const accent=colors?.getPropertyValue("--accent-bright").trim()||"#eee8e3";
+    const rim=colors?.getPropertyValue("--accent-border").trim()||"#eee8e366";
     const glaze=ctx.createLinearGradient(0,0,1200,630);
-    glaze.addColorStop(0,obsidian?"#2b101b":"#181d0d");glaze.addColorStop(.52,"#08090b");glaze.addColorStop(1,"#131c29");
+    glaze.addColorStop(0,obsidian?"#2b101b":"#252227");glaze.addColorStop(.52,"#08090b");glaze.addColorStop(1,"#131c29");
     ctx.fillStyle=glaze;ctx.fillRect(0,0,1200,630);
     ctx.strokeStyle=rim;ctx.lineWidth=2;ctx.strokeRect(28,28,1144,574);
     if(logo.complete&&logo.naturalWidth)ctx.drawImage(logo,64,63,76,76);

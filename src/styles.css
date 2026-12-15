@@ -144,6 +144,7 @@ h2 { font-family: var(--font-display); letter-spacing: -.035em; font-size: clamp
 
 .workspace-main { flex: 1; min-width: 0; }
 .workspace-content { width: min(100%, 1200px); margin: 0 auto; padding: clamp(22px, 3.6vw, 44px) 24px 48px; }
+.typero-shell[data-race-active=true] .workspace-content { padding-block: clamp(12px, 2.5vh, 24px) 12px; }
 
 /* Components from the glass kit own their optical layers and focus management. */
 .typero-modal { width: min(480px, calc(100vw - 28px)); max-height: calc(100svh - 32px); display: flex; flex-direction: column; }
@@ -177,6 +178,7 @@ h2 { font-family: var(--font-display); letter-spacing: -.035em; font-size: clamp
 .reward-item:disabled { color: var(--fg-secondary); }
 .reward-item small { display: block; color: var(--fg-secondary); font-weight: 450; }
 .reward-swatch { flex: 0 0 24px; height: 23px; border-radius: 6px; background-image: linear-gradient(145deg, #fff9, transparent 75%); }
+.reward-car-preview { flex: 0 0 52px; }
 .account-actions p { margin-bottom: 15px; }
 .practice-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-block: 9px; }
 .share-preview { display: block; width: 100%; margin: 12px 0; }
@@ -200,11 +202,15 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
 .editor-file #snippetTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .editor-file-icon { color: var(--label-accent); }
 .editor__body { padding-block-start: 16px; mask-image: none; }
-#code:focus-visible { outline-offset: -2px; }
+#code:focus-visible { outline-color: var(--fg-muted); outline-offset: -2px; }
 [data-theme=dark] .code-line:has(.ch.cur, .char.current) { box-shadow: inset 2px 0 var(--accent); }
 [data-theme=dark] .editor .ch.ok { color: var(--fg-primary); }
-[data-theme=dark] .editor .ch.bad,
-[data-theme=dark] .race-passage .is-bad { text-decoration: underline 1px var(--accent-error); text-underline-offset: .16em; }
+.editor .ch.bad {
+  color: var(--accent-error);
+  background: var(--accent-error-bg);
+  box-shadow: 0 2px var(--accent-error-bg);
+  text-shadow: var(--typo-glow);
+}
 .editor-status { display: flex; gap: 14px; padding: 9px 14px; color: var(--fg-secondary); border-top: 1px solid var(--border-subtle); font: 400 11px var(--font-mono); }
 .editor-status span:last-child { margin-inline-start: auto; }
 .results { inset: 49px 0 0; align-content: start; overflow-y: auto; gap: 14px; padding: clamp(18px, 3.1vw, 42px); background-color: var(--bg-surface); }
@@ -276,6 +282,7 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
 [data-theme=dark] .race-page { --race-hot: var(--accent); --race-go: var(--accent-success); }
 [data-theme=light] .race-page { --race-road: #eeede9; --race-mark: #c8c4ba; --race-dash: #dbd8cf; --race-go: #1b6b45; }
 .race-main { width: 100%; margin: 0; padding: 0 0 36px; }
+.race-main[data-view="track"] { padding-bottom: 0; }
 
 /* Phase 1: Clean Single-Column Lobby */
 .race-lobby-wrap { max-width: 780px; margin-inline: auto; animation: racePhaseIn .22s ease-out; }
@@ -379,53 +386,47 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
 .lane-speed { font-weight: 700; color: var(--fg-primary); }
 .lane-run { height: 34px; }
 
-/* Spacious passage + current word + focused single-row typing input */
-.race-typing { padding: 20px 24px 16px; background: var(--bg-surface); }
+/* Direct typing through the passage */
+html {
+  --typed-ink: #fff;
+  --typed-glow: 0 0 10px rgb(255 255 255 / .55), 0 0 22px rgb(255 255 255 / .25);
+}
+html[data-theme="light"] {
+  --typed-ink: #18181b;
+  --typed-glow: 0 0 8px rgb(24 24 27 / .14);
+}
+.race-typing { padding: 14px 24px; background: var(--bg-surface); }
 .race-typing-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
 .race-typing-head label { font: 650 12px/1 var(--font-mono); text-transform: uppercase; letter-spacing: .05em; color: var(--fg-secondary); }
 #race-help { color: var(--fg-secondary); font-size: 12px; }
 .race-passage {
-  margin: 0 0 14px; padding: 14px 16px; border-radius: 14px;
+  margin: 0; padding: 14px 16px; border-radius: inherit;
   background: var(--bg-elevated); border: 1px solid var(--border-subtle);
-  color: var(--fg-primary); min-height: 4.5em; max-height: 10.5em;
-  overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
-  font: 500 clamp(16px, 1.85vw, 19px)/1.75 var(--font-mono);
+  color: var(--fg-muted);
+  font: 500 clamp(18px, 1.75vw, 24px)/1.75 var(--font-mono);
 }
-[data-theme=dark] .race-passage .is-ok { color: var(--accent-success); opacity: .78; }
-[data-theme=light] .race-passage .is-ok { color: #1b6b45; opacity: .75; }
-.race-passage .is-word:not(.is-ok) {
-  text-decoration: underline 2px color-mix(in srgb, var(--fg-secondary) 55%, transparent);
+.race-passage .is-word:not(.is-ok, .is-bad) {
+  text-decoration: underline 1px color-mix(in srgb, var(--fg-muted) 50%, transparent);
   text-underline-offset: 4px;
 }
-[data-theme=dark] .race-passage .is-cur {
-  color: #ffffff; background: rgb(255 55 95 / .26); box-shadow: inset 0 -2px var(--accent-bright); border-radius: 2px;
+.monkey-char.is-correct { color: var(--typed-ink); text-shadow: var(--typed-glow); }
+.monkey-char.is-incorrect {
+  color: var(--accent-error);
+  text-shadow: var(--typo-glow);
 }
-[data-theme=light] .race-passage .is-cur {
-  color: #18181b; background: #ece9df; box-shadow: inset 0 -2px #18181b; border-radius: 2px;
+.monkey-char.is-extra {
+  color: var(--accent-error-extra);
+  text-shadow: var(--typo-glow-extra);
 }
-.race-passage .is-bad { color: var(--accent-error, var(--err-fg)); background: var(--err-bg); border-radius: 2px; }
-
-.race-input-row { position: relative; display: flex; align-items: center; gap: 10px; }
-.type-here-cue {
-  flex: none; padding: 6px 10px; border-radius: 999px;
-  font: 700 11px/1 var(--font-mono); white-space: nowrap;
-  background: var(--accent); color: var(--accent-fg);
-  opacity: 0; max-width: 0; padding-inline: 0; overflow: hidden; border: 0;
-  transition: opacity .22s ease, max-width .22s ease, padding .22s ease;
+@media (prefers-reduced-motion: no-preference) {
+  [data-theme="dark"] :is(.monkey-char.is-incorrect, .editor .ch.bad, .race-passage .is-bad:not([data-extra-letter])) {
+    animation: typero-error-glow 5s linear infinite;
+  }
 }
-.type-here-cue[data-visible=true] { opacity: 1; max-width: 120px; padding-inline: 11px; }
-#race-input {
-  width: 100%; height: 48px; min-height: 48px; max-height: 92px; resize: none;
-  padding: 11px 14px; border-radius: 12px; border: 1px solid var(--border-strong);
-  background: var(--bg-muted); color: var(--fg-primary);
-  font: 500 15px/1.55 var(--font-mono); caret-color: var(--label-accent);
-  transition: border-color .15s ease, box-shadow .15s ease;
+@keyframes typero-error-glow {
+  0%, 100% { text-shadow: var(--typo-glow); }
+  50% { text-shadow: 0 0 8px var(--accent-error-highlight), 0 0 15px rgb(219 75 75 / .9); }
 }
-#race-input:focus {
-  outline: none; border-color: var(--label-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--label-accent) 20%, transparent);
-}
-#race-input:disabled { opacity: .72; cursor: not-allowed; }
 
 /* Ultra-light inline card footer (replaces heavy fixed bottom telemetry bar) */
 .race-card-footer {
@@ -441,6 +442,11 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
 .race-telemetry dt { color: var(--fg-secondary); font: 600 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: .04em; }
 .race-telemetry dd { margin: 0; font: 700 16px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--fg-primary); }
 .race-telemetry > div:first-child dd { color: var(--race-hot-text); }
+
+@media (max-height: 760px) {
+  .race-lane { padding-block: 7px 5px; }
+  .lane-run { height: 30px; }
+}
 
 /* Inline finish banner */
 .race-podium {
@@ -500,7 +506,7 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
 }
 .username-field[data-invalid="true"] {
   border-color: var(--accent-danger);
-  box-shadow: 0 0 0 2px rgb(255 92 56 / .25);
+  box-shadow: 0 0 0 2px var(--accent-error-bg);
 }
 .username-at { flex: none; color: var(--fg-muted); font: 600 15px/1 var(--font-mono); user-select: none; }
 .username-input {
@@ -583,23 +589,19 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
 }
 @media (prefers-reduced-motion: reduce) {
   .race-lobby-wrap, .race-track-wrap, .setup-lang-reveal { animation: none !important; }
-  .monkey-toolbar-wrap, .monkey-caret, .monkey-words-inner, .monkey-focus-overlay { transition: none !important; }
+  .monkey-toolbar-wrap, .monkey-caret, .monkey-words-inner, .monkey-focus-overlay, .monkey-key { transition: none !important; }
 }
 
 /* Monkeytype-inspired pure word typing mode (Type route) */
 .monkey-page {
   --monkey-accent: #ff375f;
-  --monkey-error: #ff5c38;
-  --monkey-extra: #c2410c;
+  --monkey-error: var(--accent-error);
   max-width: 1000px;
   margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: 28px;
   padding-top: clamp(8px, 2vw, 22px);
-}
-[data-theme="light"] .monkey-page {
-  --monkey-extra: #991b1b;
 }
 .monkey-toolbar-wrap {
   display: flex;
@@ -729,12 +731,12 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
   cursor: text;
 }
 .monkey-viewport-wrap:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--fg-muted);
   outline-offset: 4px;
 }
 .monkey-words-viewport {
   position: relative;
-  height: 150px;
+  height: calc(var(--monkey-line-height) * 3);
   overflow: hidden;
   transition: filter 180ms ease, opacity 180ms ease;
 }
@@ -748,8 +750,8 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
   flex-wrap: wrap;
   align-content: flex-start;
   font-family: var(--font-mono);
-  font-size: 1.875rem;
-  line-height: 50px;
+  font-size: var(--monkey-word-size, 30px);
+  line-height: var(--monkey-line-height, 50px);
   user-select: none;
   transition: transform 150ms cubic-bezier(.2, .8, .2, 1);
   will-change: transform;
@@ -761,7 +763,7 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
   width: 2.5px;
   height: 36px;
   border-radius: 999px;
-  background-color: var(--monkey-accent);
+  background-color: #ff375f;
   box-shadow: 0 0 10px rgb(255 55 95 / .38);
   transition: transform 60ms ease-out;
   pointer-events: none;
@@ -780,34 +782,24 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
 .monkey-word {
   display: inline-flex;
   align-items: center;
-  height: 50px;
-  line-height: 50px;
+  height: var(--monkey-line-height);
   margin-right: .65em;
 }
 .monkey-char {
   display: inline-block;
+  line-height: 1.15;
   white-space: pre;
 }
-.monkey-word.has-error {
-  text-decoration: underline;
-  text-decoration-color: var(--monkey-error);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 6px;
+.monkey-word.has-error { position: relative; }
+.monkey-word.has-error::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 4px;
+  border-bottom: 2px solid color-mix(in srgb, var(--accent-error) 85%, transparent);
 }
 .monkey-char.is-untyped {
   color: var(--fg-muted);
-}
-.monkey-char.is-correct {
-  color: #ffffff;
-}
-[data-theme="light"] .monkey-char.is-correct {
-  color: #18181b;
-}
-.monkey-char.is-incorrect {
-  color: var(--monkey-error);
-}
-.monkey-char.is-extra {
-  color: var(--monkey-extra);
 }
 .monkey-zen-placeholder {
   color: var(--fg-muted);
@@ -845,55 +837,60 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
 /* Optional Live On-Screen Keyboard */
 .monkey-keyboard {
   display: grid;
-  gap: 6px;
-  max-width: 720px;
-  width: 100%;
-  margin: 4px auto 0;
-  padding: 12px 14px;
-  border-radius: 20px;
-  border: 1px solid var(--border-subtle);
-  background: color-mix(in srgb, var(--bg-surface) 82%, transparent);
-  box-shadow: var(--card-shadow);
+  width: min(100%, calc(min(100%, 670px) * var(--keyboard-scale)));
+  margin: 4px auto;
+  container-type: inline-size;
+  --key-ink: rgb(255 255 255 / .58);
+  --key-fill: rgb(255 255 255 / .06);
+  --key-pressed: rgb(255 255 255 / .20);
+  --key-accent: #ff627d;
+}
+[data-theme="light"] .monkey-keyboard {
+  --key-ink: #52525b;
+  --key-fill: rgb(24 24 27 / .06);
+  --key-pressed: rgb(24 24 27 / .20);
+  --key-accent: #9d1531;
 }
 .monkey-key-row {
-  display: flex;
-  justify-content: center;
-  gap: 5px;
+  display: grid;
+  grid-template-columns: repeat(60, minmax(0, 1fr));
 }
 .monkey-key {
+  position: relative;
   display: grid;
   place-items: center;
-  flex: 1 1 0;
   min-width: 0;
-  height: 36px;
-  border-radius: 9px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-elevated);
-  color: var(--fg-secondary);
-  font: 560 12px/1 var(--font-mono);
-  transition: transform 90ms ease, border-color 120ms ease, background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  height: clamp(23px, 5.5cqi, 48px);
+  margin: clamp(1px, .35cqi, 3px);
+  padding: 0;
+  border: 0;
+  border-radius: clamp(4px, 1.1cqi, 9px);
+  background: var(--key-fill);
+  color: var(--key-ink);
+  font: 560 clamp(8px, 1.65cqi, 13px)/1 var(--font-mono);
+  transition: transform 90ms ease, background-color 120ms ease, color 120ms ease;
 }
-.monkey-key-wide {
-  flex: 1.75 1 0;
-  font-size: 11px;
-  text-transform: lowercase;
+.monkey-key:is([data-key="f"], [data-key="j"])::after {
+  content: "";
+  position: absolute;
+  bottom: 16%;
+  width: 23%;
+  height: 1px;
+  background: currentColor;
+  opacity: .5;
 }
-.monkey-key-space {
-  flex: 0 1 280px;
-  height: 32px;
-  font-size: 11px;
-  text-transform: lowercase;
+@container (max-width: 360px) {
+  .monkey-key[data-key="backspace"] span { clip-path: inset(50%); position: absolute; }
+  .monkey-key[data-key="backspace"]::after { content: "⌫" / ""; }
 }
 .monkey-key.is-next {
-  color: var(--monkey-accent);
-  border-color: var(--monkey-accent);
-  box-shadow: 0 0 0 1px rgb(255 55 95 / .36), 0 0 14px rgb(255 55 95 / .18);
+  color: var(--key-accent);
+  background: rgb(250 36 60 / .25);
 }
 .monkey-key.is-pressed {
   transform: translateY(1px);
-  color: var(--monkey-accent);
-  border-color: var(--monkey-accent);
-  background: rgb(255 55 95 / .16);
+  color: var(--fg-primary);
+  background: var(--key-pressed);
 }
 
 /* Bottom Restart Bar */
@@ -916,7 +913,7 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
 }
 .monkey-restart-btn:hover,
 .monkey-restart-btn.is-primed {
-  color: var(--monkey-accent);
+  color: #ff375f;
   background: rgb(255 55 95 / .10);
 }
 .monkey-restart-btn kbd {
@@ -926,6 +923,33 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
   background: var(--bg-elevated);
   font: 500 11px/1.2 var(--font-mono);
 }
+.monkey-bottom-bar { gap: 4px; }
+.monkey-bottom-bar [aria-haspopup="dialog"] { width: 34px; justify-content: center; padding-inline: 0; }
+
+.typing-settings { display: grid; gap: 18px; }
+.typing-settings legend { margin-bottom: 8px; font-weight: 600; }
+.typing-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; }
+.typing-shortcuts button, .typing-record {
+  padding: 6px 11px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-muted);
+  color: var(--fg-primary);
+  font-size: .82rem;
+}
+.typing-shortcuts button[aria-pressed="true"], .typing-record[aria-pressed="true"] {
+  color: var(--label-accent);
+  border-color: var(--label-accent);
+}
+.typing-record { margin-top: 10px; }
+.typing-settings-note { margin-top: 6px; color: var(--fg-secondary); font-size: .82rem; }
+.typing-setting-scale {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+.typing-setting-scale output { color: var(--fg-secondary); font: 600 .82rem/1.5 var(--font-mono); }
 
 /* Word List Command Palette & Dialogs */
 .monkey-lang-search {
@@ -1127,8 +1151,6 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
 @media (max-width: 760px) {
   .monkey-toolbar { border-radius: 20px; padding: 8px 10px; }
   .monkey-divider { display: none; }
-  .monkey-words-inner { font-size: 1.45rem; }
-  .monkey-keyboard { display: none; }
   .monkey-results-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media print {

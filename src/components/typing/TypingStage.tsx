@@ -92,7 +92,7 @@ export function TypingStage() {
   const mode = useDomValue('#mode-group', 'data-active', 'time')
   const diff = useDomValue('#diffBadge', undefined, 'Easy')
   const dots = theme === 'dark'
-    ? {Hard: '#ff5c38', Medium: '#ff9f0a', Easy: '#ff375f'}
+    ? {Hard: '#f7768e', Medium: '#ff9f0a', Easy: '#ff375f'}
     : {Hard: '#e45a67', Medium: '#d48b31', Easy: '#80b667'}
   return <main className="typing-page">
     <PageTitle title="Type Practice" description="Start typing to begin. Press Esc to restart." />

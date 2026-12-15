@@ -4,6 +4,8 @@
   const $ = id => document.getElementById(id);
   const input = $("race-input");
   const passage = $("race-passage");
+  const caret = $("race-caret");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const lights = document.querySelector(".start-lights");
   const modeButtons = [...document.querySelectorAll("[data-race-mode]")];
   const language = $("race-language");
@@ -11,6 +13,8 @@
   const scoreButtons = [...document.querySelectorAll("[data-race-scores]")];
   const themes = ["abyss", "paper"];
   const languages = ["Python", "JavaScript", "C++", "Java"];
+  const typingHelp = "Use Enter for a new line.";
+  const typoHelp = "Type the highlighted character or press Backspace.";
   const words = [
     "A good tool makes the next step clear. Put the important information where people can see it, then give them enough room to make a decision. Details matter most when they help someone finish a real task.",
     "The fastest way through a mistake is to slow down long enough to see it. Take a breath, find the wrong letter, and try again. A steady rhythm carries you farther than a burst of speed followed by a pause.",
@@ -22,12 +26,7 @@
     ["kenji_dev", "🇯🇵"], ["lena.cpp", "🇩🇪"], ["mateus_js", "🇧🇷"], ["ada_lines", "🇬🇧"],
     ["mei_codes", "🇸🇬"], ["varun.dev", "🇮🇳"], ["sofie_keys", "🇸🇪"], ["noah.dev", "🇨🇦"]
   ];
-  const cars = [
-    ["#facc15", "M5 21l9-3 10-8h17l13 9 13 2 3 5H4z", "M23 12h16l8 6H16z"],
-    ["#22c55e", "M4 21l8-3 14-9h15l9 10 17 2 3 5H4z", "M26 11h13l6 7H17z"],
-    ["#ef4444", "M4 20l14-2 11-10h14l8 8 14 3 5 7H5z", "M29 10h12l7 8H19z"],
-    ["#38bdf8", "M4 21l11-4 9-7h16l15 8 12 1 3 7H4z", "M24 12h15l10 6H17z"]
-  ];
+  const carColors = ["#facc15", "#30d158", "#e63946", "#38bdf8"];
   const historyKey = "typero.race.history";
   const protocol = "typero-race-v1";
   const maxRaceMs = 180_000;
@@ -59,27 +58,28 @@
   const medal = ["🥇", "🥈", "🥉", ""];
   const wpm = (count, ms) => clamp(Math.round(count * 12_000 / Math.max(1000, ms)), 0, 400);
 
-  const lanes = cars.map(([color, body, glass], index) => {
+  const lanes = carColors.map((color, index) => {
     const lane = $("race-lane").content.firstElementChild.cloneNode(true);
     lane.style.setProperty("--car", color);
     lane.querySelector(".lane-no").textContent = String(index + 1).padStart(2, "0");
-    lane.querySelector(".lane-car").innerHTML =
-      '<svg viewBox="0 0 74 33" focusable="false" aria-hidden="true">' +
-      '<path d="M4 22h63v6H4z" fill="#11151c"/>' +
-      '<path d="' + body + '" fill="currentColor"/>' +
-      '<path d="' + glass + '" fill="#27313c"/>' +
-      '<path d="M8 23h55" fill="none" stroke="#fff" stroke-opacity=".5"/>' +
-      '<circle cx="17" cy="26" r="5.5" fill="#141821" stroke="#808896"/>' +
-      '<circle cx="57" cy="26" r="5.5" fill="#141821" stroke="#808896"/>' +
-      '<path d="M65 22h5v2h-5z" fill="#fff3c7"/></svg>';
+    const car = lane.querySelector(".lane-car");
+    car.innerHTML = window.TyperoSupercar;
     $("race-track").append(lane);
+    const wheels = [...car.querySelectorAll(".car-wheel")].map(wheel => {
+      const animation = wheel.animate([{ transform: "rotate(0turn)" }, { transform: "rotate(1turn)" }],
+        { duration: 1000, iterations: Infinity });
+      animation.pause();
+      return animation;
+    });
     return {
       lane,
       name: lane.querySelector(".lane-name"),
       kind: lane.querySelector(".lane-kind"),
       speed: lane.querySelector(".lane-speed"),
       place: lane.querySelector(".lane-place"),
-      car: lane.querySelector(".lane-car"),
+      car,
+      wheels,
+      velocity: 0,
       motion: lane.querySelector(".lane-motion")
     };
   });
@@ -97,6 +97,7 @@
   let spans = [];
   let renderedCount = 0;
   let renderedError = false;
+  let caretFrame = 0;
   let renderedWordStart = -1;
   let renderedWordEnd = -1;
   let previousInput = "";
@@ -174,7 +175,19 @@
     if (locked) $("race-join-dialog").close();
     input.disabled = next !== "racing";
     input.readOnly = input.disabled;
+    if (input.disabled) caret.classList.remove("is-active");
+    else scheduleCaret();
     $("race-start-label").textContent = next === "finished" ? "Start New Race" : "Start Race";
+  }
+
+  function overlayOpen() {
+    return document.querySelector("dialog[open], [data-typero-overlay]:not([hidden])");
+  }
+
+  function focusRaceInput() {
+    if (phase !== "racing" || overlayOpen()) return;
+    input.focus({ preventScroll: true });
+    if (renderedError) input.setSelectionRange(renderedCount, input.value.length);
   }
 
   function setLethal(enabled) {
@@ -304,6 +317,7 @@
     spans[0]?.classList.add("is-cur");
     $("race-passage-title").textContent = title;
     input.maxLength = content.length;
+    scheduleCaret();
   }
 
   function lobbyCandidates() {
@@ -327,7 +341,21 @@
   function paintLane(index, racer) {
     const lane = lanes[index];
     lane.lane.dataset.status = racer?.crashed ? "crashed" : !racer ? "waiting" : !race ? "pit" : "racing";
-    lane.lane.dataset.fast = racer?.wpm >= 85 && racer.done == null && !racer.left ? "true" : "false";
+    const velocity = race && !race.ended && phase !== "countdown" && racer?.wpm > 0 &&
+      racer.done == null && !racer.left && !racer.crashed ? racer.wpm : 0;
+    lane.lane.dataset.fast = String(velocity > 50);
+    const wheelSpeed = reducedMotion.matches ? 0 : velocity;
+    if (lane.velocity !== wheelSpeed) {
+      lane.velocity = wheelSpeed;
+      for (const wheel of lane.wheels) {
+        if (wheelSpeed) {
+          wheel.updatePlaybackRate(wheelSpeed / 40);
+          if (wheel.playState !== "running") wheel.play();
+        } else {
+          wheel.pause();
+        }
+      }
+    }
     lane.car.classList.toggle("is-crashed", Boolean(racer?.crashed));
     lane.name.textContent = racer ? (racer.flag ? racer.flag + " " : "") + "@" + racer.name : "Open lane";
     lane.kind.textContent = !racer ? "" : racer.own ? "YOU" : racer.bot ? "BOT" : racer.crashed ? "DNF" : racer.left ? "LEFT" : "LIVE";
@@ -380,9 +408,8 @@
     };
     search = null;
     setPhase("countdown");
-    input.placeholder = "Get ready...";
     setPassage(packet.text, packet.title);
-    $("race-help").textContent = race.lethal ? "One mistake ends the race." : "Fix typos before continuing. Use Enter for a new line.";
+    $("race-help").textContent = race.lethal ? "One mistake ends the race." : typingHelp;
     const left = clamp(Math.ceil((startAt - performance.now()) / 1000), 1, 3);
     setStatus("Race starts in " + left, left);
     grid.forEach((racer, i) => paintLane(i, racer));
@@ -417,7 +444,6 @@
     search = null;
     race = null;
     input.value = "";
-    input.placeholder = "Click Start Race to begin…";
     input.removeAttribute("aria-invalid");
     $("race-podium").hidden = true;
     $("race-disable-lethal").hidden = true;
@@ -445,7 +471,6 @@
     const version = generation;
     const key = raceMode();
     setPhase("loading");
-    input.placeholder = "Type here when the race starts…";
     setStatus("Finding racers…");
     const selected = await choosePassage(key);
     if (version !== generation || !selected) return;
@@ -638,7 +663,6 @@
         return;
       }
       setPhase("racing");
-      input.placeholder = "Type the passage here…";
       setStatus("Go!", "go");
       const typing = input.closest(".race-typing");
       const bounds = typing.getBoundingClientRect();
@@ -647,7 +671,8 @@
       if (bounds.top < 0 || bounds.bottom > bottomLimit) {
         typing.scrollIntoView({ block: "center" });
       }
-      input.focus({ preventScroll: true });
+      focusRaceInput();
+      if (document.activeElement !== input) requestAnimationFrame(focusRaceInput);
     }
     if (now - lastPaint < 235) return;
     lastPaint = now;
@@ -657,6 +682,7 @@
     if (phase === "racing" && race.local.seq > 0) announceProgress(elapsed);
     if (elapsed >= maxRaceMs || race.grid.every(racer => racer.done != null || racer.left)) {
       race.ended = true;
+      race.grid.forEach((racer, i) => paintLane(i, racer));
       if (phase === "racing") {
         setPhase("finished");
         setStatus("Time is up");
@@ -690,22 +716,46 @@
     renderedWordEnd = wEnd;
   }
 
-  function paintText(count, invalid) {
+  function scheduleCaret() {
+    if (caretFrame) return;
+    caretFrame = requestAnimationFrame(() => {
+      caretFrame = 0;
+      const active = spans[renderedCount];
+      if (phase !== "racing" || !active) {
+        caret.classList.remove("is-active");
+        return;
+      }
+      const glyph = active.getBoundingClientRect();
+      const viewport = passage.getBoundingClientRect();
+      const frame = caret.parentElement.getBoundingClientRect();
+      const visible = glyph.top >= viewport.top && glyph.bottom <= viewport.bottom;
+      caret.style.transform = `translate3d(${glyph.left - frame.left}px, ${glyph.top - frame.top}px, 0)`;
+      caret.style.height = glyph.height + "px";
+      caret.classList.toggle("is-active", visible);
+    });
+  }
+
+  function paintText(count, invalid, extraLetter) {
     for (let i = Math.min(count, renderedCount); i < Math.max(count, renderedCount); i++) {
       spans[i].classList.toggle("is-ok", i < count);
     }
     if (count !== renderedCount || invalid !== renderedError) {
-      spans[renderedCount]?.classList.remove("is-cur", "is-bad");
+      const previous = spans[renderedCount];
+      previous?.classList.remove("is-cur", "is-bad");
+      previous?.removeAttribute("data-extra-letter");
       spans[count]?.classList.add(invalid ? "is-bad" : "is-cur");
       renderedCount = count;
       renderedError = invalid;
       updateWordHighlight(count);
     }
     const active = spans[count];
+    if (extraLetter) active.dataset.extraLetter = extraLetter;
+    else active?.removeAttribute("data-extra-letter");
     if (active && (active.offsetTop < passage.scrollTop ||
         active.offsetTop + active.offsetHeight > passage.scrollTop + passage.clientHeight)) {
       passage.scrollTop = Math.max(0, active.offsetTop - passage.clientHeight / 3);
     }
+    scheduleCaret();
   }
 
   function showPodium() {
@@ -738,13 +788,17 @@
   }
 
   function type(event) {
-    if (phase !== "racing" || event.isComposing) return;
-    const value = input.value;
+    if (phase !== "racing" || event.isComposing || overlayOpen()) return;
+    let value = input.value;
+    if (renderedError && value.length > previousInput.length && value.startsWith(previousInput)) {
+      value = value.slice(0, renderedCount) + value.slice(previousInput.length);
+    }
     const count = sharedPrefix(value, race.text);
     const invalid = count < value.length;
-    const earliest = sharedPrefix(value, previousInput);
+    const repeatedTypo = renderedError && value === previousInput && event.inputType === "insertText";
+    const earliest = repeatedTypo ? count : sharedPrefix(value, previousInput);
     let tail = 0;
-    while (tail < value.length - earliest && tail < previousInput.length - earliest &&
+    while (!repeatedTypo && tail < value.length - earliest && tail < previousInput.length - earliest &&
         value[value.length - 1 - tail] === previousInput[previousInput.length - 1 - tail]) tail++;
     const end = race.lethal && invalid ? count + 1 : value.length - tail;
     const elapsed = clamp(Math.round(performance.now() - race.startAt), 0, maxRaceMs);
@@ -755,17 +809,21 @@
       attempts++;
       if (value[i] !== race.text[i]) mistakes++;
     }
-    previousInput = value;
+    // Keep one selected typo so native typing replaces it and Backspace removes it.
+    previousInput = invalid ? value.slice(0, count + 1) : value;
+    if (input.value !== previousInput) input.value = previousInput;
+    if (invalid && !race.lethal) input.setSelectionRange(count, previousInput.length);
     const local = race.local;
     local.count = count;
     local.accuracy = attempts ? Math.round((attempts - mistakes) * 100 / attempts) : 100;
     local.wpm = wpm(count, elapsed);
+    const extraLetter = invalid && !race.lethal && race.packet.mode === "words" &&
+      race.text[count] === " " && /\S/.test(value[count]) ? value[count] : "";
     input.setAttribute("aria-invalid", String(invalid));
     $("race-help").textContent = race.lethal ? "One mistake ends the race." :
-      invalid ? "Fix the highlighted character to continue." : "Fix typos before continuing. Use Enter for a new line.";
-    paintText(count, invalid);
+      extraLetter ? "Press Space or Backspace to continue." : invalid ? typoHelp : typingHelp;
+    paintText(count, invalid, extraLetter);
     if (race.lethal && invalid) {
-      input.value = value.slice(0, count + 1);
       triggerLethalCrash(race.text[count], value[count], elapsed);
     } else if (value === race.text) {
       local.done = Math.max(100, elapsed);
@@ -790,6 +848,13 @@
   // Score typed input only. Native editing, selection, mobile keyboards, and IME still work.
   input.addEventListener("input", type);
   input.addEventListener("compositionend", type);
+  input.addEventListener("beforeinput", event => {
+    if (overlayOpen()) event.preventDefault();
+  });
+  caret.parentElement.addEventListener("click", focusRaceInput);
+  passage.addEventListener("scroll", scheduleCaret, { passive: true });
+  new ResizeObserver(scheduleCaret).observe(passage);
+  document.fonts?.ready.then(scheduleCaret);
   for (const event of ["paste", "drop"]) input.addEventListener(event, action => {
     action.preventDefault();
     if (phase === "racing") $("race-help").textContent = "Type the passage to record a race score.";
@@ -873,16 +938,29 @@
     showScores();
   });
   document.addEventListener("keydown", event => {
+    const { key, target } = event;
     const active = document.activeElement;
+    if (event.defaultPrevented || overlayOpen() || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
     if (active?.matches?.("input, textarea, select") || active?.isContentEditable ||
-        event.target?.closest?.("input, textarea, select, [contenteditable]")) return;
-    if (document.querySelector("dialog[open], [data-typero-overlay]") || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
-    if (event.key === "Escape" && phase !== "idle") {
+        target?.closest?.("input, textarea, select, [contenteditable]")) return;
+    const control = target?.closest?.("button, a, [role='button'], [role='radio'], [role='switch']");
+    if (phase === "racing" && (key.length === 1 || key === "Enter" || key === "Backspace") &&
+        !(control && (key === " " || key === "Enter"))) {
+      event.preventDefault();
+      focusRaceInput();
+      if (document.activeElement !== input) return;
+      const { selectionStart, selectionEnd } = input;
+      const deleting = key === "Backspace";
+      const start = deleting && selectionStart === selectionEnd ? Math.max(0, selectionStart - 1) : selectionStart;
+      input.setRangeText(deleting ? "" : key === "Enter" ? "\n" : key, start, selectionEnd, "end");
+      type({ inputType: deleting ? "deleteContentBackward" : "insertText" });
+    } else if (event.repeat) {
+      return;
+    } else if (key === "Escape" && phase !== "idle") {
       event.preventDefault();
       readyLobby();
       $("race-new").focus();
-    } else if (event.key === "Enter" && (phase === "idle" || phase === "finished") &&
-        !event.target.closest("button, a, input, select, textarea")) {
+    } else if (key === "Enter" && (phase === "idle" || phase === "finished") && !control) {
       event.preventDefault();
       startMatch();
     }

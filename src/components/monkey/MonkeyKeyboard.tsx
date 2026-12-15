@@ -1,10 +1,10 @@
-import { memo } from 'react'
+import { memo, type CSSProperties } from 'react'
 
 interface KeyDef {
   id: string
   label: string
   shiftLabel?: string
-  width?: 'wide' | 'xwide' | 'space'
+  units?: number
 }
 
 const KEYBOARD_ROWS: readonly KeyDef[][] = [
@@ -22,8 +22,10 @@ const KEYBOARD_ROWS: readonly KeyDef[][] = [
     { id: '0', label: '0', shiftLabel: ')' },
     { id: '-', label: '-', shiftLabel: '_' },
     { id: '=', label: '=', shiftLabel: '+' },
+    { id: 'backspace', label: 'Backspace', units: 8 },
   ],
   [
+    { id: 'tab', label: 'Tab', units: 6 },
     { id: 'q', label: 'Q' },
     { id: 'w', label: 'W' },
     { id: 'e', label: 'E' },
@@ -36,8 +38,10 @@ const KEYBOARD_ROWS: readonly KeyDef[][] = [
     { id: 'p', label: 'P' },
     { id: '[', label: '[', shiftLabel: '{' },
     { id: ']', label: ']', shiftLabel: '}' },
+    { id: '\\', label: '\\', shiftLabel: '|', units: 6 },
   ],
   [
+    { id: 'capslock', label: 'Caps', units: 7 },
     { id: 'a', label: 'A' },
     { id: 's', label: 'S' },
     { id: 'd', label: 'D' },
@@ -49,9 +53,10 @@ const KEYBOARD_ROWS: readonly KeyDef[][] = [
     { id: 'l', label: 'L' },
     { id: ';', label: ';', shiftLabel: ':' },
     { id: "'", label: "'", shiftLabel: '"' },
+    { id: 'enter', label: 'Enter', units: 9 },
   ],
   [
-    { id: 'shift', label: 'shift', width: 'wide' },
+    { id: 'shift', label: 'Shift', units: 9 },
     { id: 'z', label: 'Z' },
     { id: 'x', label: 'X' },
     { id: 'c', label: 'C' },
@@ -62,14 +67,14 @@ const KEYBOARD_ROWS: readonly KeyDef[][] = [
     { id: ',', label: ',', shiftLabel: '<' },
     { id: '.', label: '.', shiftLabel: '>' },
     { id: '/', label: '/', shiftLabel: '?' },
-    { id: 'backspace', label: '⌫', width: 'wide' },
+    { id: 'shiftright', label: 'Shift', units: 11 },
   ],
-  [{ id: ' ', label: 'space', width: 'space' }],
+  [{ id: ' ', label: 'Space', units: 30 }],
 ]
 
 const SHIFTED_TO_BASE: Record<string, string> = {
   '~': '`', '!': '1', '@': '2', '#': '3', $: '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9', ')': '0', _: '-', '+': '=',
-  '{': '[', '}': ']', ':': ';', '"': "'", '<': ',', '>': '.', '?': '/',
+  '{': '[', '}': ']', '|': '\\', ':': ';', '"': "'", '<': ',', '>': '.', '?': '/',
 }
 
 export function normalizeKeyId(key: string): { id: string; shifted: boolean } {
@@ -85,38 +90,40 @@ export function normalizeKeyId(key: string): { id: string; shifted: boolean } {
 export const MonkeyKeyboard = memo(function MonkeyKeyboard({
   nextChar,
   pressedKey,
+  size,
 }: {
   nextChar: string
   pressedKey: string | null
+  size: number
 }) {
   const expected = normalizeKeyId(nextChar)
 
   return (
-    <div className="monkey-keyboard" role="group" aria-label="On-screen keyboard">
+    <div className="monkey-keyboard" style={{ '--keyboard-scale': size / 100 } as CSSProperties} role="group" aria-label="On-screen keyboard">
       {KEYBOARD_ROWS.map((row, rowIdx) => (
         <div key={rowIdx} className="monkey-key-row">
           {row.map(keyDef => {
             const isNext =
               nextChar.length > 0 &&
-              (keyDef.id === expected.id || (keyDef.id === 'shift' && expected.shifted))
-            const isPressed = pressedKey !== null && pressedKey === keyDef.id
+              (keyDef.id === expected.id || (keyDef.id.startsWith('shift') && expected.shifted))
+            const isPressed = pressedKey === keyDef.id
 
             return (
               <kbd
                 key={keyDef.id}
+                style={{ gridColumn: `${keyDef.id === ' ' ? '16 / ' : ''}span ${keyDef.units ?? 4}` }}
                 data-key={keyDef.id}
                 data-next={isNext ? 'true' : undefined}
                 data-pressed={isPressed ? 'true' : undefined}
                 className={[
                   'monkey-key',
-                  keyDef.width ? `monkey-key-${keyDef.width}` : '',
                   isNext ? 'is-next' : '',
                   isPressed ? 'is-pressed' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
               >
-                {keyDef.label}
+                <span>{keyDef.label}</span>
               </kbd>
             )
           })}

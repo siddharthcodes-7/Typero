@@ -6,6 +6,7 @@ import '../files/js/cloud-config.js'
 import '../files/js/cloud-sync.js'
 import '../files/js/analytics.js'
 import '../files/js/share-card.js'
+import '../files/js/supercar.js'
 import './styles.css'
 
 const route = getRoute()

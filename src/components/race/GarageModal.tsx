@@ -24,7 +24,10 @@ export function GarageModal({ open, setOpen }: {open: boolean; setOpen: (open: b
             progress.equip(group, item.id)
             window.TyperoFeedback?.(item.label + ' equipped')
           }}>
-            <span className="reward-swatch" style={{backgroundColor: item.color}} aria-hidden="true" />
+            {group === 'car'
+              ? <span className="reward-car-preview" style={{color: item.color}} aria-hidden="true"
+                  dangerouslySetInnerHTML={{__html: window.TyperoSupercar}} />
+              : <span className="reward-swatch" style={{backgroundColor: item.color}} aria-hidden="true" />}
             <span>{item.label}<small>{equipped ? 'Equipped' : unlocked ? 'Equip' : item.rule}</small></span>
           </button>
         })}

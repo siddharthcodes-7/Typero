@@ -95,7 +95,6 @@ export function RaceArena({ ready }: { ready: boolean }) {
   const lethal = useDomValue('body', 'data-lethal', 'false') === 'true'
   const wordMode = useDomValue('[data-race-mode="words"]', 'aria-pressed', 'true') !== 'false'
   const privateState = useDomValue('#private-status', undefined, 'Open lobby')
-  const progressText = useDomValue('#race-progress', undefined, '0%')
   const hasRoom = privateState !== 'Open lobby' && Boolean(privateState)
   const raceResult = useDomValue('#race-result')
   const [selectedLang, setSelectedLang] = useState('Python')
@@ -104,7 +103,6 @@ export function RaceArena({ ready }: { ready: boolean }) {
 
   const inTrackView = ready && phase !== 'idle'
   const locked = !ready || (phase !== 'idle' && phase !== 'finished')
-  const showTypeHere = phase === 'racing' && progressText === '0%'
 
   useEffect(() => { if (locked) setJoining(false) }, [locked])
   useEffect(() => {
@@ -165,9 +163,9 @@ export function RaceArena({ ready }: { ready: boolean }) {
           <div className="setup-row setup-row--action">
             <div className="inline-actions lethal-control">
               <Switch label="Lethal mode" description="One mistake ends your race" theme={theme}
-                color={theme === 'dark' ? '#ff5c38' : '#c72d4e'} checked={lethal} disabled={locked}
+                color={theme === 'dark' ? '#f7768e' : '#c72d4e'} checked={lethal} disabled={locked}
                 onChange={() => click('#raceLethalToggle')} />
-              {lethal && <GlassBadge className="status-glass lethal-glass" dotColor={theme === 'dark' ? '#ff5c38' : '#f04464'} speed={0}>LETHAL</GlassBadge>}
+              {lethal && <GlassBadge className="status-glass lethal-glass" dotColor={theme === 'dark' ? '#f7768e' : '#f04464'} speed={0}>LETHAL</GlassBadge>}
             </div>
             <GlassActionButton size="lg" material="tinted" className="glass-primary race-start-cta"
               disabled={locked} pendingLabel="Finding race…" successLabel="GO" resetAfter={700} onAction={start}>
@@ -246,10 +244,10 @@ export function RaceArena({ ready }: { ready: boolean }) {
             <label htmlFor="race-input" id="race-passage-title">Passage</label>
             <span id="race-help">Choose a mode, then start the race.</span>
           </div>
-          <pre id="race-passage" className="race-passage" aria-label="Text to type" />
-          <div className="race-input-row">
-            <span className="type-here-cue" data-visible={showTypeHere} aria-hidden="true">Type this →</span>
-            <textarea id="race-input" rows={1} placeholder="Get ready..." disabled readOnly spellCheck={false}
+          <div className="race-passage-frame">
+            <pre id="race-passage" className="race-passage" aria-label="Text to type" />
+            <i id="race-caret" className="race-caret" aria-hidden="true" />
+            <textarea id="race-input" rows={1} disabled={phase !== 'racing'} readOnly={phase !== 'racing'} spellCheck={false}
               autoComplete="off" autoCapitalize="off" autoCorrect="off" aria-describedby="race-help" />
           </div>
         </div>

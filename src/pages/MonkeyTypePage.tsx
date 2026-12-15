@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { GlassTabs } from '@/components/liquid-glass'
 import { useTyperoTheme } from '@/context/ThemeContext'
 import {
@@ -7,6 +7,7 @@ import {
   NumberPromptDialog,
 } from '@/components/monkey/MonkeyDialogs'
 import { MonkeyKeyboard, normalizeKeyId } from '@/components/monkey/MonkeyKeyboard'
+import { readTypingPreferences, restartChord, saveTypingPreferences, TypingSettings } from '@/components/monkey/TypingSettings'
 import {
   MonkeyResults,
   type MonkeyCompletedResult,
@@ -200,6 +201,8 @@ export function MonkeyTypePage() {
   const [durationModalOpen, setDurationModalOpen] = useState<boolean>(false)
   const [wordsModalOpen, setWordsModalOpen] = useState<boolean>(false)
   const [customModalOpen, setCustomModalOpen] = useState<boolean>(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [preferences, setPreferences] = useState(readTypingPreferences)
 
   const [scrollOffset, setScrollOffset] = useState<number>(0)
   const [caretPos, setCaretPos] = useState<{ x: number; y: number; height: number }>({
@@ -231,7 +234,10 @@ export function MonkeyTypePage() {
     points: [],
   })
 
-  const dialogOpen = langModalOpen || durationModalOpen || wordsModalOpen || customModalOpen
+  const dialogOpen = langModalOpen || durationModalOpen || wordsModalOpen || customModalOpen || settingsOpen
+  const restartShortcut = preferences.shortcut
+
+  useEffect(() => saveTypingPreferences(preferences), [preferences])
   const languageMeta = getLanguageMeta(languageId)
 
   const clearRunTimers = useCallback(() => {
@@ -592,7 +598,7 @@ export function MonkeyTypePage() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (dialogOpen) return
+      if (dialogOpen || event.defaultPrevented || event.isComposing) return
       const activeEl = document.activeElement as HTMLElement | null
       const targetEl = event.target as HTMLElement | null
       const isEditable = (el: HTMLElement | null) =>
@@ -602,16 +608,25 @@ export function MonkeyTypePage() {
       }
 
       const norm = normalizeKeyId(event.key)
-      setPressedKey(norm.id)
+      setPressedKey(norm.id === 'shift' && event.code === 'ShiftRight' ? 'shiftright' : norm.id)
       if (keyFlashTimerRef.current !== null) window.clearTimeout(keyFlashTimerRef.current)
       keyFlashTimerRef.current = window.setTimeout(() => setPressedKey(null), 140)
 
-      if (event.key === 'Tab') {
+      const inTypingSurface = activeEl === document.body || Boolean(activeEl && viewportRef.current?.contains(activeEl))
+      const chord = restartChord(event)
+      const usesSequence = restartShortcut === 'Tab + Enter'
+      const completesSequence = usesSequence && tabPrimed && event.key === 'Enter' &&
+        !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat
+      const resultTab = usesSequence && chord === 'Tab' && engineRef.current.phase === 'done' && activeEl === document.body
+
+      if ((inTypingSurface && (completesSequence || chord === restartShortcut)) || resultTab) {
         event.preventDefault()
-        if (engineRef.current.phase === 'done') {
-          void buildFreshTest()
-          return
-        }
+        void buildFreshTest()
+        return
+      }
+
+      if (usesSequence && chord === 'Tab' && inTypingSurface && !tabPrimed) {
+        event.preventDefault()
         setFocusFaded(false)
         setTabPrimed(true)
         clearRunTimers()
@@ -619,12 +634,9 @@ export function MonkeyTypePage() {
         return
       }
 
+      if (tabPrimed) setTabPrimed(false)
+
       if (event.key === 'Enter') {
-        if (tabPrimed) {
-          event.preventDefault()
-          void buildFreshTest()
-          return
-        }
         if ((event.shiftKey && (mode === 'zen' || (mode === 'time' && durationSeconds === 0))) && engineRef.current.phase === 'typing') {
           event.preventDefault()
           completeTest(undefined, true)
@@ -635,7 +647,6 @@ export function MonkeyTypePage() {
 
       if (event.key === 'Escape') {
         setFocusFaded(false)
-        setTabPrimed(false)
         return
       }
 
@@ -659,7 +670,7 @@ export function MonkeyTypePage() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [dialogOpen, tabPrimed, mode, durationSeconds, buildFreshTest, clearRunTimers, completeTest, applyBackspace, applyPrintableKey])
+  }, [dialogOpen, restartShortcut, tabPrimed, mode, durationSeconds, buildFreshTest, clearRunTimers, completeTest, applyBackspace, applyPrintableKey])
 
   useEffect(() => {
     if (!focusFaded) return
@@ -669,8 +680,8 @@ export function MonkeyTypePage() {
   }, [focusFaded])
 
   useEffect(() => {
-    if (dialogOpen) setFocused(false)
-  }, [dialogOpen])
+    if (dialogOpen && !settingsOpen) setFocused(false)
+  }, [dialogOpen, settingsOpen])
 
   const measureCaretAndScroll = useCallback(() => {
     const container = wordsContainerRef.current
@@ -678,8 +689,9 @@ export function MonkeyTypePage() {
     const wordEl = container.querySelector<HTMLElement>(`[data-word="${wordIndex}"]`)
     if (!wordEl) return
 
-    const row = Math.round(wordEl.offsetTop / LINE_HEIGHT_PX)
-    const nextScroll = Math.max(0, (row - 1) * LINE_HEIGHT_PX)
+    const lineHeight = parseFloat(getComputedStyle(container).lineHeight) || LINE_HEIGHT_PX
+    const row = Math.round(wordEl.offsetTop / lineHeight)
+    const nextScroll = Math.max(0, (row - 1) * lineHeight)
     setScrollOffset(prev => (prev === nextScroll ? prev : nextScroll))
 
     const containerRect = container.getBoundingClientRect()
@@ -694,7 +706,8 @@ export function MonkeyTypePage() {
     if (charEls.length === 0) {
       const wordRect = wordEl.getBoundingClientRect()
       x = wordRect.left - containerRect.left
-      y = wordRect.top - containerRect.top + CARET_OFFSET_Y
+      height = Math.min(wordRect.height, preferences.fontSize * 1.2)
+      y = wordRect.top - containerRect.top + (wordRect.height - height) / 2
     } else if (typedLen < targetWord.length && charEls[typedLen]) {
       const charRect = charEls[typedLen].getBoundingClientRect()
       x = charRect.left - containerRect.left
@@ -708,7 +721,7 @@ export function MonkeyTypePage() {
     }
 
     setCaretPos({ x, y, height })
-  }, [wordIndex, currentInput, phase])
+  }, [wordIndex, currentInput, phase, preferences.fontSize])
 
   useLayoutEffect(() => {
     measureCaretAndScroll()
@@ -974,7 +987,8 @@ export function MonkeyTypePage() {
               className={`monkey-viewport-wrap${!focused ? ' is-unfocused' : ''}${loading ? ' is-loading' : ''}`}
               tabIndex={0}
               role="region"
-              aria-label="Word stream. Start typing to begin. Press Tab then Enter to restart."
+              aria-label={`Word stream. Start typing to begin. Press ${restartShortcut} to restart.`}
+              style={{ '--monkey-word-size': `${preferences.fontSize}px`, '--monkey-line-height': `${Math.round(preferences.fontSize * 5 / 3)}px` } as CSSProperties}
               onClick={() => setFocused(true)}
               onFocus={() => setFocused(true)}
             >
@@ -1057,13 +1071,13 @@ export function MonkeyTypePage() {
             </div>
           )}
 
-          {showKeyboard && <MonkeyKeyboard nextChar={nextExpectedChar} pressedKey={pressedKey} />}
+          {showKeyboard && <MonkeyKeyboard nextChar={nextExpectedChar} pressedKey={pressedKey} size={preferences.keyboardSize} />}
 
           <div className="monkey-bottom-bar">
             <button
               type="button"
               className={`monkey-restart-btn${tabPrimed ? ' is-primed' : ''}`}
-              aria-label="Restart test (Tab + Enter)"
+              aria-label={`Restart test (${restartShortcut})`}
               onClick={() => {
                 void buildFreshTest()
                 viewportRef.current?.focus({ preventScroll: true })
@@ -1071,8 +1085,12 @@ export function MonkeyTypePage() {
             >
               <RestartIcon />
               <span>
-                <kbd>Tab</kbd> + <kbd>Enter</kbd> to restart
+                <kbd>{restartShortcut}</kbd> to restart
               </span>
+            </button>
+            <button type="button" className="monkey-restart-btn" aria-label="Typing settings" aria-haspopup="dialog"
+              onClick={() => setSettingsOpen(true)}>
+              <ToolsIcon />
             </button>
           </div>
         </div>
@@ -1085,6 +1103,11 @@ export function MonkeyTypePage() {
           />
         )
       )}
+
+      <TypingSettings open={settingsOpen} setOpen={next => {
+        setSettingsOpen(next)
+        if (!next) setFocused(true)
+      }} value={preferences} onChange={setPreferences} />
 
       <LanguagePickerDialog
         open={langModalOpen}

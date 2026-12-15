@@ -19,8 +19,12 @@
   --accent-glow: rgb(250 36 60 / .14);
   --accent-success: #30d158;
   --accent-warning: #ff9f0a;
-  --accent-error: #ff5c38;
-  --accent-error-bg: rgb(255 92 56 / .20);
+  --accent-error: #f7768e;
+  --accent-error-extra: #db4b4b;
+  --accent-error-highlight: #ff7a93;
+  --accent-error-bg: rgb(247 118 142 / .14);
+  --typo-glow: 0 0 5px var(--accent-error), 0 0 10px rgb(219 75 75 / .85);
+  --typo-glow-extra: 0 0 5px var(--accent-error), 0 0 10px rgb(219 75 75 / .8);
   --accent-danger: var(--accent-error);
   --label-accent: var(--accent-bright);
   --text-warm: var(--accent-warning);
@@ -80,6 +84,11 @@
   --accent-fg: #ffffff;
   --label-accent: #393524;
   --accent-danger: #b2203d;
+  --accent-error: #d94862;
+  --accent-error-extra: #b8324b;
+  --accent-error-bg: rgb(217 72 98 / .10);
+  --typo-glow: none;
+  --typo-glow-extra: none;
   --accent-success: #1b6b45;
   --text-warm: #7a4d20;
   --focus: #3261a5;
