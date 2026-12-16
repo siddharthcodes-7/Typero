@@ -3,7 +3,8 @@
   const store = window.TyperoProgress;
   const config = window.TYPERO_SUPABASE || {};
   const profileKey = "typero.profile.v1";
-  const savedKeys = [profileKey,"typero.progress.v1","typero.course.v1","typero.telemetry.v1"];
+  const courseKey = "typero.course.v1";
+  const savedKeys = [profileKey,"typero.progress.v1",courseKey,"typero.telemetry.v1"];
   const tokenKey = "typero.cloud.session";
   const pendingKey = "typero.cloud.outbox";
   let session, syncTimer, refreshPromise, syncPromise;
@@ -98,8 +99,13 @@
     for(const [id,unit] of Object.entries(incoming)) {
       if(!/^a[1-3]u(?:[1-9]|1[0-3])$/.test(id) || !unit || typeof unit!=="object") continue;
       const current=combined[id]||{};
-      combined[id]={completed:Math.max(current.completed||0,unit.completed||0),best:Math.max(current.best||0,unit.best||0),
-        attempts:sortUnion(current.attempts||[],unit.attempts||[],Infinity)};
+      const legacyCount = value => value.legacyCompleted ?? (value.attempts?.length ? 0 : value.completed || 0);
+      const legacyCompleted = Math.min(15, Math.max(0, Math.floor(Math.max(legacyCount(current), legacyCount(unit)) || 0)));
+      const attempts = sortUnion(current.attempts||[],unit.attempts||[],Infinity);
+      const completedTasks = new Set(attempts.map(attempt => attempt.task).filter(task =>
+        Number.isInteger(task) && task >= legacyCompleted && task < 15));
+      combined[id] = { completed: legacyCompleted + completedTasks.size, best: Math.max(current.best || 0, unit.best || 0),
+        legacyCompleted, attempts };
     }
     return combined;
   }
@@ -123,11 +129,15 @@
       const state={};
       const localName=(localStorage.getItem("typero.username")||"driver").trim().slice(0,24);
       for (const key of savedKeys) {
-        const local=store.read(key,key===profileKey?{name:localName,updatedAt:0}:{});
-        const next=(rows||[]).reduce((value,row)=>merge(key,value,row.state?.[key]),local);
-        state[key]=next;
-        if(key===profileKey&&next.name!==localName)localStorage.setItem("typero.username",next.name);
-        if (JSON.stringify(state[key])!==JSON.stringify(local)) store.write(key,state[key]);
+        const mergeLocal = () => {
+          const local=store.read(key,key===profileKey?{name:localName,updatedAt:0}:{});
+          const next=(rows||[]).reduce((value,row)=>merge(key,value,row.state?.[key]),local);
+          state[key]=next;
+          if(key===profileKey&&next.name!==localName)localStorage.setItem("typero.username",next.name);
+          if (JSON.stringify(state[key])!==JSON.stringify(local)) store.write(key,state[key]);
+        };
+        if (key === courseKey && navigator.locks) await navigator.locks.request(courseKey, mergeLocal).catch(mergeLocal);
+        else mergeLocal();
       }
       if(!device){device=identifier();store.write("typero.cloud.device",device);}
       await api("/rest/v1/typero_saves?on_conflict=user_id,device",{method:"POST",token:access,

@@ -37,7 +37,7 @@
   const keys = new Map();
   const legends = new Map();
   const targets = new Map();
-  let missedKey, missedTimer;
+  let missedKey, missedTimer, missedGlyph, missedGlyphTimer;
 
   const ZONE_COLORS = {
     pinky:  "#f43f5e",
@@ -175,12 +175,22 @@
   let currentLine;
   let scrollLeft = 0;
 
+  function updateProgressBar() {
+    const fill = document.getElementById("lesson-progress-fill");
+    if (!fill) return;
+    const pct = text.length ? Math.round((position / text.length) * 100) : 0;
+    fill.style.width = pct + "%";
+    fill.classList.toggle("is-complete", text.length > 0 && position >= text.length);
+  }
+
   function measureLesson() {
     const lead = lesson.clientWidth * 0.65;
+    const container = lesson.querySelector(".practice-lines") || lesson;
     scrollPositions = [];
-    for (const line of lesson.children) {
+    for (const line of container.children) {
       const top = Math.max(0, line.offsetTop - line.offsetHeight);
-      for (const glyph of line.children) {
+      const lineGlyphs = line.querySelectorAll(".glyph");
+      for (const glyph of lineGlyphs) {
         scrollPositions.push({ left: Math.max(0, glyph.offsetLeft - lead), top });
       }
     }
@@ -188,9 +198,24 @@
   }
 
   function scrollToCharacter(resized = false) {
-    const line = glyphs[position].parentElement;
-    const { left, top } = scrollPositions[position];
+    if (!currentGlyph) return;
     const behavior = resized || reduced.matches ? "instant" : "smooth";
+    if (!isFree) {
+      const lessonRect = lesson.getBoundingClientRect();
+      const glyphRect = currentGlyph.getBoundingClientRect();
+      if (lessonRect.height > 0 && glyphRect.height > 0) {
+        const targetTop = Math.max(
+          0,
+          lesson.scrollTop + (glyphRect.top - lessonRect.top) - (lesson.clientHeight - glyphRect.height) / 2
+        );
+        lesson.scrollTo({ top: targetTop, behavior });
+      }
+      return;
+    }
+    const line = currentGlyph.closest(".practice-line") || currentGlyph.parentElement;
+    const pos = scrollPositions[position];
+    if (!pos || !line) return;
+    const { left, top } = pos;
     if (currentLine !== line || resized) lesson.scrollTo({ top, behavior });
     if (currentLine !== line) {
       if (currentLine && scrollLeft) currentLine.scrollLeft = 0;
@@ -211,7 +236,7 @@
   const label = document.createElement("strong");
 
   function showCharacter() {
-    currentGlyph?.classList.remove("current");
+    currentGlyph?.classList.remove("current", "miss");
     currentGlyph = glyphs[position];
     const char = text[position];
     const previous = target;
@@ -228,6 +253,7 @@
     if (previous?.finger !== target?.finger) coach.dataset.finger = target?.finger || "";
     const action = char ? "Next line →" : "Next snippet →";
     if (next.textContent !== action) next.textContent = action;
+    updateProgressBar();
     if (!char) {
       coach.textContent = courseTask ? "Task complete" : "Complete · Enter for the next snippet";
     } else {
@@ -251,7 +277,10 @@
   function moveTo(index) {
     const start = Math.min(position, index);
     const end = Math.max(position, index);
-    for (let i = start; i < end; i++) glyphs[i].classList.toggle("typed", index > position);
+    for (let i = start; i < end; i++) {
+      glyphs[i].classList.remove("miss");
+      glyphs[i].classList.toggle("typed", index > position);
+    }
     position = index;
     showCharacter();
   }
@@ -267,22 +296,38 @@
     glyphs = [];
     currentLine = null;
     scrollLeft = 0;
+    lesson.dataset.free = String(isFree);
     const tokens = isFree ? tokenizeCode(text, language) : [];
     lessonRun = { start:0, keys:0, hits:0, done:false, telemetry:TyperoAnalytics.session() };
-    const fragment = document.createDocumentFragment();
+    const wrapper = document.createElement("div");
+    wrapper.className = "practice-lines";
     let charIdx = 0;
     for (const line of text.split("\n")) {
       const row = document.createElement("div");
       row.className = "practice-line";
+      let wordWrap = null;
+      const flushWord = () => { wordWrap = null; };
       for (const char of line) {
         const span = document.createElement("span");
         span.className = tokens[charIdx] ? "glyph " + tokens[charIdx] : "glyph";
+        if (char === " ") span.dataset.space = "1";
         span.textContent = char;
         glyphs.push(span);
-        row.append(span);
+        if (!isFree && char !== " ") {
+          if (!wordWrap) {
+            wordWrap = document.createElement("span");
+            wordWrap.className = "practice-word";
+            row.append(wordWrap);
+          }
+          wordWrap.append(span);
+        } else {
+          flushWord();
+          row.append(span);
+        }
         charIdx++;
       }
       if (charIdx < text.length && text[charIdx] === "\n") {
+        flushWord();
         const eol = document.createElement("span");
         eol.className = "glyph";
         eol.textContent = "↵";
@@ -290,9 +335,9 @@
         row.append(eol);
         charIdx++;
       }
-      fragment.append(row);
+      wrapper.append(row);
     }
-    lesson.replaceChildren(fragment);
+    lesson.replaceChildren(wrapper);
     lesson.scrollTo({ top: 0, behavior: "instant" });
     measureLesson();
     showCharacter();
@@ -324,15 +369,32 @@
   }
 
   function flashMiss(key) {
-    if (!key) return;
     clearMiss();
-    missedKey = key;
-    key.classList.add("missed");
-    legends.get(key).classList.add("missed");
-    missedTimer = setTimeout(clearMiss, 160);
+    if (key) {
+      missedKey = key;
+      key.classList.add("missed");
+      legends.get(key).classList.add("missed");
+      missedTimer = setTimeout(clearMiss, 160);
+    }
+    if (currentGlyph) {
+      currentGlyph.classList.remove("miss");
+      void currentGlyph.offsetWidth;
+      currentGlyph.classList.add("miss");
+      clearTimeout(missedGlyphTimer);
+      missedGlyph = currentGlyph;
+      missedGlyphTimer = setTimeout(() => {
+        missedGlyph?.classList.remove("miss");
+        if (missedGlyph === currentGlyph) missedGlyph = null;
+      }, 260);
+    }
   }
 
   function clearMiss() {
+    clearTimeout(missedGlyphTimer);
+    if (missedGlyph) {
+      missedGlyph.classList.remove("miss");
+      missedGlyph = null;
+    }
     if (!missedKey) return;
     clearTimeout(missedTimer);
     missedKey.classList.remove("missed");

@@ -19,7 +19,7 @@ export type TyperoTelemetryRun = {
   errors: number
 }
 export type Reward = { id: string; group: string; label: string; color: string; rule: string; meets: (stats: Stats) => boolean }
-export type Unit = { id: string; title: string; tasks: { label: string; text: string }[] }
+export type Unit = { id: string; title: string; added?: string; tasks: { label: string; text: string }[] }
 export type Achievement = { title: string; units: Unit[] }
 export type Run = Result & { date: number; points?: { net: number; raw: number; errors: number }[] }
 

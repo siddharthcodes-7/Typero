@@ -1,19 +1,22 @@
-# Brainstorm: Typero "Type" Mode (Monkeytype-Style) & "Type Practice" Rename
+# Brainstorm: Big, Bold `Learn` Typing Stage + Open Access to Any Unit & Key
 
-## Goal
-Separate pure, ultra-fast English word/quote/zen/custom typing from structured code/snippet typing:
-- Rename existing `Type` (`/`, heading `"Typing Test"`) to **`Type Practice`** (`/practice`, heading `"Type Practice"`), keeping Python/JS/C++/Java, Time/Lines/Snippet/Weak Keys, Auto-indent, Sounds, and Liquid Glass settings intact.
-- Introduce **`Type`** (`/` and `/type`) as the new default primary workspace route backed by official open-source Monkeytype word lists and quotes.
-- Navigation order: `Type` -> `Type Practice` -> `Learn` -> `Race` -> `Progress`.
+## Goals
+1. **Bold, Centered Typing Stage (`/learn`)**:
+   - Upgrade `#lesson` prompt typography to `clamp(2.25rem, 4vw, 3.25rem)` (`36px–52px`), `700` bold monospace, `0.08em` letter-spacing, `1.55` line-height.
+   - Center prompt text vertically and horizontally inside a `min-height: 150px; max-height: 210px` box (`px-8 py-6` panel padding) so header, lesson, finger hint, controls, keyboard, and 3D hands fit above the fold on `1920×1080` without vertical scroll.
+   - Smoothly keep the active wrapped row centered vertically when a drill exceeds 2–3 lines.
+2. **Tactile Keystroke Feedback & Bottom Progress Bar**:
+   - Active char: `#fa243c`/20% tint (`#fa243c`/12% Aveno), `#ff375f` text, `2px` glowing bottom bar, `scale(1.06)`, plus `␣` cue when space is active.
+   - Correct chars: `#ffffff` with subtle bloom in Obsidian (`#18181b` in Aveno) + `110ms` `scale(1.14 -> 1)` pop.
+   - Mistyped chars: glowing rose `#f7768e` (`#d94862` in Aveno) + `130ms` `±2px` micro-shake directly on the active glyph (no harsh outer border flash).
+   - Untyped chars: muted contrast (`rgba(255,255,255,0.34)` Obsidian / `rgba(24,24,27,0.32)` Aveno).
+   - Flush `3px` progress bar along bottom edge of `.lesson-panel` (`#fa243c -> #ff375f`) with completion pulse on final character and `prefers-reduced-motion` support.
+3. **Open Access & Mid-Session Skipping**:
+   - Remove all sequential locks across all 3 Achievements, 29 Units, and 435 Tasks so any unit/task is playable on a fresh profile while preserving `Completed` / `In Progress` / `Not Started` badges and progress counts.
+   - Add `Skip →` button in `HandGestureLab` header (advancing cleanly to next task / next unit without marking skipped task completed) and a quick Unit/Task switcher `GlassDialog` modal.
+4. **"Jump to a key" Quick-Jump Picker**:
+   - Group filterable key pills (`All`, `Home Row`, `Top Row`, `Bottom Row`, `Shift/Caps`, `Numbers`, `Symbols`) above the Course Roadmap mapped cleanly to curriculum units, with fallback focused drill generation for keys without a dedicated unit (e.g. `Caps`, `Space`, `~`).
 
-## Constraints & Architecture Choices
-1. **Immutable Liquid Glass**: Do not touch `src/components/liquid-glass/`. Reuse `GlassDialog`, `GlassTabs`, `GlassButton`, `GlassBadge` from outside that folder.
-2. **Dataset Hygiene**: Copy only needed English language JSON files (`english`, `english_1k`, `english_5k`, `english_10k`, `english_25k`, `english_commonly_misspelled`, `english_contractions`, `english_medical`, `english_shakespearean`) and `quotes/english.json` from `.tmp/monkeytype-master/monkeytype-master/frontend/static/` into `public/data/monkeytype/` so they fetch lazily on demand (`200 OK`) with zero JS bundle bloat.
-3. **Theme Fidelity**: Style exclusively in Typero's Obsidian (`#000000` canvas, `#0b0c0e` cards, `#FA243C` / `#FF375F` crimson-rose accents, `#FF5C38` coral-red errors) and Aveno (`#FAFAF9` canvas, `#FFFFFF` surface, `#F4F2EC` elevated, `#18181B` ink) design tokens—never import Monkeytype CSS.
-4. **Telemetry Integration**: Record completed tests into `window.TyperoProgress.record` and `window.TyperoAnalytics` (`session`, `press`, `sample`, `finish` / telemetry storage `typero.telemetry.v1` + `typero.progress.v1`) so streaks, peak WPM, heatmaps, and `/progress` speed charts update seamlessly. Ensure `TyperoAnalytics.finish` does not break React routes even when `#typero-analytics` is not mounted (`show()` safely no-ops when `#typero-analytics` is absent).
-
-## UX Risks & Mitigations
-- **Weak-Keys & Bookmark Links**: Existing links in `CourseHub.tsx`, `files/js/analytics.js`, `welcomeDestination()`, and `getRoute()` point to `/?mode=weak-keys` or `./index.html?mode=weak-keys`. Update them to `/practice?mode=weak-keys`, AND keep `/?mode=weak-keys` routing cleanly to `'practice'` for backwards compatibility.
-- **3-Line Word Overflow & Smooth Scrolling**: Measuring exact word line wrappers (`offsetTop` per word element inside a `lineHeight`-locked viewport of 3 lines) lets the viewport translate smoothly upward by 1 line row whenever the active word moves past line 2 (`lineIndex >= 2`), while positioning the `2px` `#FF375F` gliding caret accurately from the active letter's `offsetLeft`/`offsetTop` (zero layout thrash during fast typing).
-- **Focus & Shortcut Handling**: Handle typing via a dedicated focusable hidden/transparent input OR window `keydown` scoped to the typing stage (preventing capture when `GlassDialog` or modal controls are open), supporting `Tab + Enter` quick restart, `Shift + Enter` finish in `zen` mode, `Backspace` / `Ctrl+Backspace` word erase, and `Esc`/`mousemove` to reveal the faded top control bar.
-- **Reduced Motion**: Respect `@media (prefers-reduced-motion: reduce)` on focus fades, caret glide, and line scroll transitions.
+## Key Technical Choices
+- Keep `#lesson` DOM mutation inside `files/hand-gesture.js` (to retain 0ms latency typing and WebGL 3D hand rig synchronization) while toggling CSS classes `.glyph`, `.typed`, `.current`, `.miss`, `[data-space="1"]`, `#lesson-progress-fill`, and `lesson.dataset.free`.
+- Keep `src/components/liquid-glass/` untouched; compose `GlassDialog`, `GlassTabs`, `GlassButton`, and `GlassBadge` for the roadmap, key picker, and unit/task switcher.

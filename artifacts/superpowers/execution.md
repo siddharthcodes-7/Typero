@@ -1,25 +1,15 @@
-# Execution Log: Monkeytype "Type" Mode & "Type Practice" Rename
+# Execution Log: Big, Bold `Learn` Typing Stage + Open Unit & Key Access
 
 ## Completed Changes
-1. **Official Monkeytype Datasets (`public/data/monkeytype/`)**
-   - Copied 9 official English word list JSON files from `.tmp/monkeytype-master/monkeytype-master/frontend/static/languages/` into `public/data/monkeytype/languages/`:
-     - `english.json`, `english_1k.json`, `english_5k.json`, `english_10k.json`, `english_25k.json`, `english_commonly_misspelled.json`, `english_contractions.json`, `english_medical.json`, `english_shakespearean.json`
-   - Copied `quotes/english.json` into `public/data/monkeytype/quotes/english.json`.
-   - Zero `.tmp/` imports inside `src/`; datasets are fetched lazily on demand from `/data/monkeytype/...`.
+1. **Key-to-Curriculum Mapping & Drill Generator ([src/lib/learnKeys.ts](file:///c:/ALL%20app/typing/src/lib/learnKeys.ts), [src/lib/runtime.ts](file:///c:/ALL%20app/typing/src/lib/runtime.ts))**
+   - Added typed `Unit.added` field and key taxonomy across `All Keys`, `Home Row`, `Top Row`, `Bottom Row`, `Shift / Caps`, `Numbers`, and `Symbols`.
+   - Implemented `findUnitsForKey(curriculum, keyDef)` and `buildFocusedKeyDrill(keyDef, match)` for both curriculum-owned keys and synthetic drills (`Caps`, `Space`, `~`, etc.).
 
-2. **Data Loader & Generators (`src/lib/monkeytypeData.ts`)**
-   - Exported `MONKEYTYPE_LANGUAGES` catalog metadata, cached `loadLanguageWords(id)` and `loadEnglishQuotes()` fetchers, `pickQuote(data, group, excludeId)`, `generateWords({ pool, count, punctuation, numbers, previousLastWord, isFiniteSentence })`, and `parseCustomWords(text)`.
+2. **Open Roadmap, "Jump to a key" Bar, `Skip →`, and Mid-Session Switcher ([CourseHub.tsx](file:///c:/ALL%20app/typing/src/components/learn/CourseHub.tsx), [HandGestureLab.tsx](file:///c:/ALL%20app/typing/src/components/learn/HandGestureLab.tsx))**
+   - Removed all sequential progression locks across the 3 Achievements, 29 Units, and 435 Tasks while retaining `Completed`, `In Progress`, and `Not Started` status pills and completion bars/metrics.
+   - Added the filterable `"Jump to a key"` bar highlighting matched unit cards and launching unit drills or focused single-key drills directly.
+   - Added `Skip →` (advances task-by-task and rolls cleanly across units/achievements without marking skipped tasks complete) and the `"Jump to unit or task"` `GlassDialog` switcher inside [HandGestureLab.tsx](file:///c:/ALL%20app/typing/src/components/learn/HandGestureLab.tsx).
 
-3. **Routing & Navigation Split (`Type` `/` + `Type Practice` `/practice`)**
-   - `vite.config.ts`: added `'/type'` and `'/practice'` to SPA entryPoints.
-   - `src/lib/runtime.ts`: added `'practice'` route, expanded `TyperoAnalytics` typed declarations, kept `/` and `/type` routed to `'type'` (and `/?mode=weak-keys` routed cleanly to `'practice'`), updated `hrefs` and `welcomeDestination()`.
-   - `src/main.tsx`, `src/App.tsx`, `src/components/layout/AppShell.tsx`: updated document titles, navigation links in exact order (`Type`, `Type Practice`, `Learn`, `Race`, `Progress`), and rendered `<MonkeyTypePage />` on `'type'` and `<TypingStage />` on `'practice'`.
-   - `src/components/typing/TypingStage.tsx`, `src/components/learn/CourseHub.tsx`, `src/components/account/UsernameGate.tsx`, `files/js/analytics.js`: renamed `"Typing Test"` heading on `/practice` to `"Type Practice"` and updated weak-keys redirects to `/practice?mode=weak-keys` and progress empty link to `/`.
-
-4. **Monkeytype Typing Mode (`src/pages/MonkeyTypePage.tsx` + `src/components/monkey/*` + `src/styles.css`)**
-   - Top floating frosted glass control bar with `@ punctuation`, `# numbers` (in `time` & `words`), `GlassTabs` mode selector (`time | words | quote | zen | custom` keyed by `theme`), dynamic sub-options + `GlassDialog` modals (`Test Duration`, `Custom Word Amount`, `Custom Text`), and focus-mode fade restored via mouse move, `Esc`, or `Tab`.
-   - Searchable `GlassDialog` word-list picker (`english`, `english 1k`–`25k`, `english commonly misspelled`, `english contractions`, `english medical`, `english shakespearean`).
-   - 3-line scrolling word stream (`50px` fixed row height, `150px` viewport), smooth `2.5px` `#FF375F` gliding caret, `#FF375F` live counter, unfocused blur state, optional live QWERTY keyboard (`typero.monkey.showKeyboard`, default `true`), `Tab + Enter` quick restart, and Bento post-test results + interactive SVG chart saved to `TyperoProgress` and `TyperoAnalytics`.
-
-5. **E2E Verification (`qa/react-redesign.spec.ts`)**
-   - Updated code typing test checks to `/practice` (`Type Practice`) and added end-to-end coverage for `/` covering all 5 modes, `@ punctuation`, `# numbers`, custom modals, `english_10k` search & load, live counter/caret/focus fade, keyboard toggle, `Tab + Enter`, post-test results, and Obsidian + Aveno themes at `1440×900`.
+3. **Big, Bold Centered Lesson Typography, Keystroke Feedback & Progress Glow ([hand-gesture.js](file:///c:/ALL%20app/typing/files/hand-gesture.js), [styles.css](file:///c:/ALL%20app/typing/src/styles.css))**
+   - Upgraded `#lesson` to `clamp(2.25rem, 4vw, 3.25rem)`, `font-weight: 700`, `0.08em` tracking, `1.55` line-height, centered inside `min-height: 150px; max-height: 210px` (`.lesson-panel` `padding: 24px 32px`), keeping active wrapped lines centered vertically (`getBoundingClientRect()`) and fitting all controls + 3D hands on `1920×1080` without scrolling.
+   - Styled tactile `.glyph` states (Obsidian & Aveno contrast, `#ff375f` active tile + `␣` cue, `#ffffff` bloom + `110ms` key-pop, `#f7768e`/`#d94862` mistype `130ms ±2px` micro-shake) plus a flush `3px` `#fa243c → #ff375f` bottom-edge progress bar (`#lesson-progress-fill`) with `prefers-reduced-motion` support.

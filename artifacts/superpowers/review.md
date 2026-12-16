@@ -1,21 +1,20 @@
-# Code Review Pass: Logo Removal, Caret Tracking & Username Input Fixes
+# Code Review Pass: Big, Bold `Learn` Typing Stage & Open Access
 
 ## Findings by Severity
 
 ### Blocker
 - None.
 
-### Major (Fixed & Verified)
-1. **Doubled horizontal caret offset on words 2+ (`Type` mode)**:
-   - *Cause*: `.monkey-word` did not establish a positioning context, so adding `wordEl.offsetLeft + charEl.offsetLeft` double-counted `wordEl.offsetLeft` relative to `.monkey-words-inner`.
-   - *Fix*: Replaced all `offsetLeft` caret calculations in `src/pages/MonkeyTypePage.tsx` with `getBoundingClientRect()` measured relative to a single `wordsContainerRef` (`position: relative`), dynamically matching target char `left` (`typed.length < word.length`) or last rendered char `right` (`typed.length >= word.length`), syncing in `useLayoutEffect`, `ResizeObserver`, and `document.fonts.ready` with a `60ms ease-out` transition and `margin-right: .65em` word spacing (`max 12` extra letters).
-2. **Chromium/Brave compositing hiding typed characters inside `GlassInput` (`UsernameGate.tsx`)**:
-   - *Cause*: Wrapping `#username-input` in WebGL2 `<GlassInput>` hid keystrokes visually until repaint/Space and did not filter disallowed spaces/characters live.
-   - *Fix*: Replaced `<GlassInput>` with a clean native `<input type="text">` inside plain `.username-field` (`bg: var(--bg-surface)`), enforcing explicit `color`, `-webkit-text-fill-color`, `caret-color`, `opacity: 1`, `autoComplete="off"`, `autoCorrect="off"`, `autoCapitalize="off"`, `spellCheck={false}`, `:-webkit-autofill` rules, live stripping via `.replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 24)`, and keeping Liquid Glass strictly on `Save username` (`Enter Typero`) and `Cancel`.
-3. **Unintended `{T}` logo image beside `typero` text**:
-   - *Fix*: Removed `<img>` from `Brand()` in `src/components/layout/AppShell.tsx` (used in both navbar and onboarding) and legacy headers (`files/welcome.html`, `files/js/sidebar.js`) and cleaned `.wordmark img` from `src/styles.css`, leaving `index.html` favicons and `public/t-logo/` untouched.
-4. **Incomplete `document.activeElement` guards on global `keydown` listeners**:
-   - *Fix*: Added `document.activeElement` + `event.target` `INPUT | TEXTAREA | SELECT | isContentEditable` early-return checks across `src/pages/MonkeyTypePage.tsx`, `files/script.js`, `files/hand-gesture.js`, and `files/race-vs.js`.
+### Major (Resolved During Implementation & QA)
+1. **Unwrapped single-line drills inside `#lesson`**:
+   - *Cause*: `files/hand-gesture.css` used `white-space: pre;` on `#lesson` and iterated horizontal line scroll (`scrollLeft`), which would clip large `36px–52px` drills horizontally rather than wrapping cleanly onto centered lines.
+   - *Fix*: Wrapped non-space runs into `.practice-word` blocks when `!isFree` (`pre-wrap; text-align: center`) while keeping `Free Code Practice` indentation intact (`data-free="true"`), and updated `scrollToCharacter()` to vertically center active wrapped rows via `getBoundingClientRect()`.
+2. **Stale button spacing inside `<GlassButton>` switcher label**:
+   - *Cause*: JSX whitespace between interpolated `{taskIndex + 1}` and `/15` inserted an extra animated counter span and space in the accessibility tree (`Task 2 /15`).
+   - *Fix*: Passed a single template string `` `Unit ... · Task ${taskIndex + 1}/${unit.tasks.length} ▾` ``.
+3. **Inner `#lesson:focus-visible` box overlapping glyphs inside `.lesson-panel` (`04b_learn_lesson_light.png`)**:
+   - *Fix*: Replaced inner focus ring with clean card-level `.lesson-panel:has(#lesson:focus-visible)` border highlight so glyphs remain unclipped inside the lesson container.
 
 ### Minor / Nit
+- `course-curriculum.js` keeps all 435 tasks untouched (`3` achievements, `29` units × `15` tasks).
 - No files inside `src/components/liquid-glass/` were modified.

@@ -254,19 +254,93 @@ test('course progress and the original WebGL hands in both themes', async ({page
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(name => localStorage.setItem('typero.username', name), username)
+  await page.setViewportSize({width: 1920, height: 1080})
   await page.goto('/hand-gesture.html')
   await expect(page.getByRole('button', {name: /^Start unit 1,/})).toBeVisible()
+  await expect(page.getByRole('button', {name: /^Locked/})).toHaveCount(0)
+  await expect(page.locator('.course-features > section')).toHaveCount(2)
+  await expect(page.getByRole('heading', {name: 'Free Code Practice'})).toHaveCount(0)
   expect(await page.evaluate(() => window.TyperoCurriculum.flatMap(a => a.units).reduce((n, unit) => n + unit.tasks.length, 0))).toBe(435)
   await shot(page, info, '03_learn_course_dark')
+
+  // Key jump picker: filter Top Row -> select E -> check highlighted match, then Shift / Caps -> Caps focused drill
+  await page.getByRole('tab', {name: 'Top Row'}).click()
+  await page.getByRole('button', {name: 'E', exact: true}).click()
+  await expect(page.getByRole('button', {name: /Start E & I/})).toBeVisible()
+  await expect(page.locator('.course-card.is-key-match')).toHaveCount(1)
+  await page.getByRole('tab', {name: 'Shift / Caps'}).click()
+  await page.getByRole('button', {name: 'Caps', exact: true}).click()
+  await expect(page.getByRole('button', {name: /Practice Caps drill/})).toBeVisible()
+  await page.getByRole('button', {name: 'Clear', exact: true}).click()
+
+  // Open unit access on fresh profile: switch to last achievement tab & verify every unit is playable
+  await page.getByRole('radio', {name: 'Coding Symbols & Developer Syntax'}).click()
+  await expect(page.getByRole('button', {name: /^Start unit 8,/})).toBeEnabled()
+  await page.getByRole('radio', {name: 'English Letters Mastery'}).click()
+
   await page.getByRole('radio', {name: 'Aveno'}).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await shot(page, info, '04_learn_course_light')
-  await page.getByRole('button', {name: 'Start course', exact: true}).click()
+
+  await page.getByRole('button', {name: 'Start unit 5, G & H · Center reach'}).click()
   await expect(page.locator('#hands canvas')).toBeVisible()
   await expect(page.locator('#lesson .current')).toBeVisible()
+  await expect(page.locator('#course-task-heading')).toContainText('Unit 5 · Task 1 of 15')
+
+  // Verify single-screen fit on 1920x1080 and bold centered typography (36px-52px)
+  const layoutStats = await page.evaluate(() => {
+    const lesson = document.getElementById('lesson')!
+    const style = getComputedStyle(lesson)
+    const rect = lesson.getBoundingClientRect()
+    return {
+      fitsViewportHeight: document.documentElement.scrollHeight <= window.innerHeight + 2,
+      fontSize: parseFloat(style.fontSize),
+      fontWeight: style.fontWeight,
+      minH: rect.height,
+    }
+  })
+  expect(layoutStats.fitsViewportHeight).toBe(true)
+  expect(layoutStats.fontSize).toBeGreaterThanOrEqual(36)
+  expect(layoutStats.fontSize).toBeLessThanOrEqual(52)
+  expect(layoutStats.fontWeight).toBe('700')
+  expect(layoutStats.minH).toBeGreaterThanOrEqual(148)
+
+  // Verify wrong key sets .miss micro-shake without leaving active character, then Skip -> does not mark task complete
+  await page.keyboard.press('~')
+  await expect(page.locator('#lesson .current.miss')).toHaveCount(1)
+  await shot(page, info, '04b_learn_lesson_light')
+
+  await page.getByRole('button', {name: 'Skip Task →'}).click()
+  await expect(page.locator('#course-task-heading')).toContainText('Unit 5 · Task 2 of 15')
+  expect(await page.evaluate(() => window.TyperoProgress.read('typero.course.v1', {})['a1u5']?.completed ?? 0)).toBe(0)
+
+  // Verify mid-session Unit / Task switcher jumps anywhere
+  await page.getByRole('button', {name: /Unit 5 · Task 2\/15/}).click()
+  const switcher = page.getByRole('dialog', {name: 'Jump to unit or task'})
+  await expect(switcher).toBeVisible()
+  await switcher.getByRole('tab', {name: 'Coding Symbols & Developer Syntax'}).click()
+  await switcher.getByRole('option', {name: /Unit 1 · Parentheses & underscores/}).click()
+  await switcher.getByRole('button', {name: /#3\s+Build the anchor/}).click()
+  await expect(switcher).toBeHidden()
+  await expect(page.locator('#course-task-heading')).toContainText('Achievement 3 · Unit 1 · Task 3 of 15')
+
+  await page.getByRole('radio', {name: 'Obsidian'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await enter(page, 'TyperoCurriculum[2].units[0].tasks[2].text.slice(0, 6)')
+  await expect(page.locator('#lesson-progress-fill')).toHaveCSS('width', /[1-9]/)
+  await shot(page, info, '03b_learn_lesson_dark')
+
+  // Return to roadmap and verify Unit 1 completion progression still works normally
+  await page.getByRole('button', {name: '← Course roadmap'}).click()
+  await page.getByRole('radio', {name: 'English Letters Mastery'}).click()
+  await page.getByRole('button', {name: 'Start unit 1, F & J · Home anchors'}).click()
   await enter(page, 'TyperoCurriculum[0].units[0].tasks[0].text')
+  const result = page.getByRole('dialog', {name: 'Task Complete Analysis'})
+  await expect(result.getByRole('img', {name: '3 of 3 stars'})).toBeVisible()
+  await page.keyboard.press('Enter')
   await expect(page.locator('#course-task-heading')).toContainText('Task 2 of 15')
   expect(await page.evaluate(() => window.TyperoProgress.read('typero.course.v1', {})['a1u1'].completed)).toBe(1)
+
   await page.getByRole('switch', {name: 'Hands'}).click()
   await expect(page.locator('#hands canvas')).toBeHidden()
   await page.getByRole('switch', {name: 'Hands'}).click()
@@ -281,6 +355,96 @@ test('course progress and the original WebGL hands in both themes', async ({page
   expect(await fit(page)).toBe(true)
   await shot(page, info, '08_mobile_hand_lab')
   expect(errors).toEqual([])
+})
+
+test('Aveno course records skipped tasks, retries and all star ratings independently', async ({page}, info) => {
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await page.addInitScript(name => {
+    localStorage.setItem('typero.username', name)
+    localStorage.setItem('typero-theme', 'light')
+  }, username)
+  await page.goto('/learn')
+  await page.getByRole('button', {name: /^Start unit 1,/}).click()
+  const heading = page.locator('#course-task-heading')
+  await page.getByRole('button', {name: 'Skip Task →'}).click()
+  await expect(heading).toContainText('Unit 1 · Task 2 of 15')
+  await page.getByRole('button', {name: 'Skip Unit ⏭'}).click()
+  await expect(heading).toContainText('Unit 2 · Task 1 of 15')
+  const strip = page.getByRole('group', {name: 'Unit task progress'})
+  await strip.getByRole('button', {name: 'Task 15, Incomplete'}).click()
+  await expect(heading).toContainText('Unit 2 · Task 15 of 15')
+  await expect(strip.getByRole('button', {name: 'Task 15, Incomplete'})).toHaveAttribute('aria-current', 'step')
+
+  const taskText = 'TyperoCurriculum[0].units[1].tasks[14].text'
+  const task = page.getByRole('dialog', {name: 'Task Complete Analysis'})
+  await enter(page, `'~'.repeat(Math.ceil(${taskText}.length / 4)) + ${taskText}`)
+  await expect(task.getByRole('img', {name: '1 of 3 stars'})).toBeVisible()
+  await expect(task.getByText('Good start!')).toBeVisible()
+  await expect(task.locator('dl dd')).toHaveText([/\d+ WPM/, /\d+%/, /\d+:\d{2}/])
+  await shot(page, info, '19_learn_task_aveno')
+  await page.keyboard.press('Enter')
+  const summary = page.getByRole('dialog', {name: 'Unit Analysis', exact: true})
+  await expect(summary).toContainText('1 of 15 tasks complete')
+  await expect(summary).toContainText('1 / 45 stars earned')
+  await expect(summary.locator('.course-confetti')).toBeHidden()
+  await summary.getByRole('button', {name: 'Task 15, 1 of 3 stars'}).click()
+  await expect(summary).toBeHidden()
+  await enter(page, `'~'.repeat(Math.ceil(${taskText}.length * .075)) + ${taskText}`)
+  await expect(task.getByRole('img', {name: '2 of 3 stars'})).toBeVisible()
+  await expect(task.getByText('New task best')).toBeVisible()
+  await task.getByRole('button', {name: 'Redo', exact: true}).click()
+  await expect(task).toBeHidden()
+  await expect(heading).toContainText('Unit 2 · Task 15 of 15')
+  await enter(page, taskText)
+  await expect(task.getByRole('img', {name: '3 of 3 stars'})).toBeVisible()
+  await task.getByRole('button', {name: 'Continue'}).click()
+  await expect(summary).toContainText('3 / 45 stars earned')
+  await expect(summary.getByRole('button', {name: 'Task 1, Incomplete', exact: true})).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(heading).toContainText('Unit 3 · Task 1 of 15')
+  await strip.getByRole('button', {name: 'Task 15, Incomplete'}).click()
+  await page.getByRole('button', {name: 'Skip Task →'}).click()
+  await expect(heading).toContainText('Unit 4 · Task 1 of 15')
+  expect(await page.evaluate(() => {
+    const saved = window.TyperoProgress.read('typero.course.v1', {})
+    return { skipped: [saved.a1u1 ?? null, saved.a1u3 ?? null], count: saved.a1u2.completed, stars: saved.a1u2.attempts.map(a => a.stars) }
+  })).toEqual({ skipped: [null, null], count: 1, stars: [3, 2, 1] })
+
+  await page.reload()
+  await page.getByRole('button', {name: /^Continue unit 2,/}).click()
+  await expect(heading).toContainText('Unit 2 · Task 1 of 15')
+  await expect(strip.getByRole('button', {name: 'Task 15, 3 of 3 stars'})).toBeAttached()
+})
+
+test('Obsidian course completes a unit by filling the last unfinished task', async ({page}, info) => {
+  await page.addInitScript(name => {
+    localStorage.setItem('typero.username', name)
+    const attempts = Array.from({length: 14}, (_, index) => ({
+      id: `legacy-task-${index + 1}`, task: index + 1, wpm: 30, accuracy: 100, ms: 25_000,
+    }))
+    localStorage.setItem('typero.course.v1', JSON.stringify({a1u1: {completed: 15, attempts}}))
+  }, username)
+  await page.goto('/learn')
+  await page.getByRole('button', {name: /^Continue unit 1,/}).click()
+  await expect(page.locator('#course-task-heading')).toContainText('Unit 1 · Task 1 of 15')
+  await enter(page, 'TyperoCurriculum[0].units[0].tasks[0].text')
+  const task = page.getByRole('dialog', {name: 'Task Complete Analysis'})
+  await expect(task.getByRole('img', {name: '3 of 3 stars'})).toBeVisible()
+  await expect(task.locator('[data-pop]').nth(2)).toHaveCSS('animation-delay', '0.24s')
+  await page.keyboard.press('Enter')
+  const summary = page.getByRole('dialog', {name: 'Unit Complete Analysis'})
+  await expect(summary).toContainText('You finished Unit 1')
+  await expect(summary).toContainText('45 / 45 stars earned')
+  expect(await summary.locator('.course-task-strip').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const attempt = await page.evaluate(() => window.TyperoProgress.read('typero.course.v1', {}).a1u1.attempts[0])
+  const seconds = Math.round((350_000 + attempt.ms) / 1000)
+  await expect(summary.locator('dl dd')).toHaveText([
+    `${Math.round((420 + attempt.wpm) / 15)} WPM`, '100%', `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
+  ])
+  await shot(page, info, '20_learn_unit_obsidian', 'allow')
+  await summary.getByRole('button', {name: '« Back to Roadmap'}).click()
+  await expect(page.getByRole('button', {name: /^Review unit 1,/})).toBeFocused()
+  await expect(page).toHaveURL(/\/learn$/)
 })
 
 test('typing settings persist and keep the caret aligned at larger sizes', async ({page}, info) => {
@@ -639,6 +803,11 @@ test('optional Supabase sign-in and sync through the React account dialog', asyn
   page.on('pageerror', error => errors.push(error.message))
   await context.addInitScript(({origin, name}) => {
     localStorage.setItem('typero.username', name)
+    if (!localStorage.getItem('typero.course.v1')) {
+      localStorage.setItem('typero.course.v1', JSON.stringify({
+        a1u1: {completed: 1, best: 30, attempts: [{id: 'local-task', task: 0, stars: 3, wpm: 30, accuracy: 100, ms: 1000}]},
+      }))
+    }
     Object.assign(window, {TYPERO_SUPABASE: {url: origin, anonKey: 'local-fixture-key'}})
   }, {origin: baseURL, name: username})
   await context.route('**/auth/v1/authorize?**', route => {
@@ -651,7 +820,11 @@ test('optional Supabase sign-in and sync through the React account dialog', asyn
     json: {access_token:'fixture-access', refresh_token:'fixture-refresh', expires_in:3600, user:{id:'f277296c-a69d-4095-94be-f8fd80afa2f5'}},
   }))
   await context.route('**/rest/v1/typero_saves**', route => {
-    if (route.request().method() === 'GET') return route.fulfill({json:[]})
+    if (route.request().method() === 'GET') return route.fulfill({json:[{state:{
+      'typero.course.v1': {
+        a1u1: {completed: 1, best: 42, attempts: [{id: 'remote-task', task: 9, stars: 2, wpm: 42, accuracy: 91, ms: 2000}]},
+      },
+    }}]})
     writes.push(route.request().postDataJSON())
     return route.fulfill({status:201})
   })
@@ -660,6 +833,11 @@ test('optional Supabase sign-in and sync through the React account dialog', asyn
   await page.getByRole('button', {name: 'Sign in with GitHub'}).click()
   await expect.poll(() => page.evaluate(() => Boolean(sessionStorage.getItem('typero.cloud.session')))).toBe(true)
   await expect.poll(() => writes.length).toBeGreaterThan(0)
+  expect(await page.evaluate(() => window.TyperoProgress.read('typero.course.v1', {}).a1u1)).toMatchObject({
+    completed: 2,
+    attempts: expect.arrayContaining([{id:'local-task', task:0, stars:3, wpm:30, accuracy:100, ms:1000},
+      {id:'remote-task', task:9, stars:2, wpm:42, accuracy:91, ms:2000}]),
+  })
   await page.getByRole('button', {name: 'Account', exact: true}).click()
   await expect(page.getByRole('button', {name: 'Sync now'})).toBeVisible()
   expect(errors).toEqual([])
