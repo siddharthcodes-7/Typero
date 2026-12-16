@@ -8,3 +8,4 @@ Chronological development and verification notes for Typero.
 - Documented per-task skip actions and automatic unit wrap-up summaries. (2026-12-16 12:45:00 +0530)
 - Added print stylesheet rules and completion certificates across A1-A3 tracks. (2026-12-16 14:20:00 +0530)
 - Defined Speed Summary, Lifetime Telemetry, and Personal Best slot cards on /profile. (2026-12-16 15:50:00 +0530)
+- Documented 365-day practice heatmap buckets and client-side CSV history export. (2026-12-16 17:00:00 +0530)
