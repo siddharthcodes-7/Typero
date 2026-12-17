@@ -1,12 +1,14 @@
-# Finish Summary — Ngram Type (`/learn/ngram`) & Read Ahead Mode (`Type`)
+# Finish Summary — Type Stage, Centered Tape & Read Ahead Refinement
 
-## Implemented Changes
-- **`/learn` & `/learn/ngram`**: Updated `.course-features` to a 3-column grid featuring the `Ngram Type` card, converted `.tmp/ngram-type-master/ngrams/*` datasets into `src/data/ngrams.ts`, configured `/learn/ngram` routing, and built `src/pages/NgramTypePage.tsx` in Obsidian Dark and Aveno Light with unmodified Liquid Glass controls.
-- **`Type` Read Ahead Mode**: Added `readAhead` and `readAheadLead` (`1–5`, default `2`) under `Appearance` settings & `Esc` Command Palette (`src/lib/typingPreferences.ts`, `src/components/monkey/TypingSettings.tsx`), and implemented single-line horizontal tape translation, dimmed past error visibility, opaque multi-word active mask with `#ff375f` edge, bright upcoming text, and `READ AHEAD · Lead: N` badge in `src/pages/MonkeyTypePage.tsx` & `src/styles.css`.
-- **QA & Config Verification**: Updated `qa/react-redesign.spec.ts` to 15 Playwright specs covering Ngram Type and Read Ahead end-to-end across Obsidian, Aveno, and `375x812` mobile viewports; confirmed `.gitignore`, `.vercelignore`, and `vercel.json`.
+## Summary of Changes
+- **Borderless Wide Typing Stage**: Removed outer borders/outlines on `.monkey-viewport-wrap` and `.monkey-words-viewport`, widened `.workspace-content:has(.monkey-page)` and `.monkey-page` to `min(92vw, 1280px)`, updated default `fontSize` to `32px` (`2rem`) with `1.65` line height (`53px`) and `column-gap: 0.55em` in [src/lib/typingPreferences.ts](src/lib/typingPreferences.ts), [src/pages/MonkeyTypePage.tsx](file:///c:/ALL%20app/typing/src/pages/MonkeyTypePage.tsx), and [src/styles.css](file:///c:/ALL%20app/typing/src/styles.css).
+- **Centered Tape Mode & Soft Edge Fades**: Switched horizontal tape transform to `Math.round(viewportWidth * anchorRatio - tapeTarget)` with instant idle/reset positioning (`.is-instant`) and applied `linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)` mask fades.
+- **Read Ahead Mode Fixes**: Kept Word 1 completely uncovered at `wordIndex === 0`, engaged `.monkey-read-ahead-mask` starting cleanly from `wordIndex >= 1`, and restyled the mask to a flat `3px`-radius, `1.15em`-tall bar (`#1a1d24` dark / `#e4e4e7` light) with a `2px #ff375f` left border centered at `50%`.
 
 ## Verification Commands & Observed Results
-- `git status --short src/components/liquid-glass/`: clean (no changes).
-- `npx tsc --noEmit && npm run build`: exited `0` (`✓ built in 6.61s`).
-- `npm test`: `15 passed (3.4m)`.
-- `npx vercel whoami`: `Logged out.` (checked before running production CLI deploy).
+- `npx tsc --noEmit && npm run build`: exited `0` (`✓ built in 1.56s`).
+- `npm test`: `15 passed (2.0m)` covering Normal wide borderless stage, Centered Tape + edge fade, Read Ahead Word 1 visibility & Word 2+ mask across Obsidian Dark, Aveno Light, and `375x812` mobile viewports.
+- `git status --short src/components/liquid-glass/`: clean (no edits inside `src/components/liquid-glass/`).
+
+## Notes
+- Changes remain in the local working tree (`src/`, `qa/`, `artifacts/superpowers/`); no new commit or Vercel deploy was run in this step.

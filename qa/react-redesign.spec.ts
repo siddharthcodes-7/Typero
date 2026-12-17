@@ -511,7 +511,8 @@ test('typing settings persist and keep the caret aligned at larger sizes', async
   await expect(firstWord).toHaveClass(/has-error/)
   const underline = await firstWord.evaluate(el => getComputedStyle(el, '::after').borderBottomWidth)
   expect(underline).toBe('2px')
-  await expect(stream).toHaveCSS('outline-color', 'rgb(140, 142, 150)')
+  await expect(stream).toHaveCSS('outline-style', 'none')
+  await expect(stream).toHaveCSS('border-top-width', '0px')
   await shot(page, info, '18_type_extra_underline_obsidian')
   await page.keyboard.press('Escape')
   await expect(firstWord.locator('.is-correct')).toHaveCount(0)
@@ -1201,32 +1202,69 @@ test('Type Read Ahead mode, Settings switch, Esc Command Palette, opaque mask & 
   await page.setViewportSize({width: 1440, height: 900})
   await page.goto('/')
 
-  // Switch to Words 25 for predictable word list, open Settings and toggle Read ahead on
+  // Switch to Words 25, verify borderless wide 1920x1080 normal density & centered Tape mode first
+  await page.setViewportSize({width: 1920, height: 1080})
   await page.getByRole('radiogroup', {name: 'Typing mode'}).getByRole('radio', {name: 'words'}).click()
   await expect(page.locator('.monkey-word').first()).toBeVisible()
+  const stream = page.locator('.monkey-viewport-wrap')
+  await expect(stream).toHaveCSS('border-top-width', '0px')
+  await stream.focus()
+  await expect(stream).toHaveCSS('outline-style', 'none')
+  const lineMetrics = await page.evaluate(() => {
+    const words = Array.from(document.querySelectorAll<HTMLElement>('.monkey-word'))
+    const firstTop = words[0]?.getBoundingClientRect().top ?? 0
+    const row1Count = words.filter(el => Math.abs(el.getBoundingClientRect().top - firstTop) < 6).length
+    const wrapW = document.querySelector('.monkey-viewport-wrap')!.getBoundingClientRect().width
+    return { row1Count, wrapW }
+  })
+  expect(lineMetrics.wrapW).toBeCloseTo(1280, -1)
+  expect(lineMetrics.row1Count).toBeGreaterThanOrEqual(7)
+
+  // Verify Tape Mode starts centered (50%) and has soft horizontal edge fade mask
   await page.getByRole('button', {name: 'Typing settings'}).click()
   const settingsDialog = page.getByRole('dialog', {name: 'Typing Settings'})
+  await expect(settingsDialog).toBeVisible()
+  await settingsDialog.getByRole('radiogroup', {name: 'Tape mode'}).getByRole('radio', {name: 'Word'}).click()
+  await settingsDialog.getByRole('button', {name: 'Close'}).click()
+  await expect(settingsDialog).toBeHidden()
+  await expect.poll(async () => {
+    const vp = page.locator('.monkey-words-viewport').evaluate(el => el.getBoundingClientRect())
+    const ch0 = page.locator('[data-word="0"] [data-char="0"]').evaluate(el => el.getBoundingClientRect())
+    const [v, c] = await Promise.all([vp, ch0])
+    return Math.abs((c.left - v.left) - v.width * 0.5)
+  }).toBeLessThan(20)
+  expect(await page.locator('.monkey-words-viewport').evaluate(el => getComputedStyle(el).maskImage)).toContain('linear-gradient')
+  await shot(page, info, '23_tape_centered_dark')
+
+  // Now toggle Read Ahead ON: Word 1 remains uncovered at index 0; mask engages on Word 2+
+  await page.getByRole('button', {name: 'Typing settings'}).click()
   await expect(settingsDialog).toBeVisible()
   await settingsDialog.getByRole('switch', {name: 'Read ahead'}).click()
   await settingsDialog.getByRole('button', {name: 'Close'}).click()
   await expect(settingsDialog).toBeHidden()
 
-  await expect(page.locator('.monkey-viewport-wrap')).toHaveAttribute('data-read-ahead', 'true')
-  await expect(page.locator('.monkey-viewport-wrap')).toHaveAttribute('data-tape', 'word')
+  await expect(stream).toHaveAttribute('data-read-ahead', 'true')
+  await expect(stream).toHaveAttribute('data-tape', 'word')
   await expect(page.locator('.monkey-readahead-badge')).toHaveText('READ AHEAD · Lead: 2')
-  await expect(page.locator('.monkey-read-ahead-mask')).toBeVisible()
-  await expect(page.locator('.monkey-word[data-zone="masked"]')).toHaveCount(2)
-  await expect(page.locator('.monkey-word').nth(2)).toHaveAttribute('data-zone', 'ahead')
-  expect(await page.locator('.monkey-word[data-zone="masked"] .monkey-char').first().evaluate(el => getComputedStyle(el).color)).toBe('rgba(0, 0, 0, 0)')
+  await expect(page.locator('.monkey-word[data-zone="masked"]')).toHaveCount(0)
+  await expect(page.locator('.monkey-read-ahead-mask')).toHaveCount(0)
+  await expect(page.locator('.monkey-caret')).toBeVisible()
+  await expect(page.locator('[data-word="0"] .monkey-char').first()).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)')
 
-  // Mistype word 0 and Space forward: word 0 enters visible dimmed 'past' zone with error markers, mask advances
-  await page.locator('.monkey-viewport-wrap').focus()
+  // Mistype Word 1 and Space forward onto Word 2: mask engages from Word 2 onward, Word 1 stays dimmed in past zone
+  await stream.focus()
   await page.keyboard.type('zzz ')
   await expect(page.locator('.monkey-word').nth(0)).toHaveAttribute('data-zone', 'past')
   await expect(page.locator('.monkey-word').nth(0)).toHaveClass(/has-error/)
   await expect(page.locator('.monkey-word').nth(1)).toHaveAttribute('data-zone', 'masked')
   await expect(page.locator('.monkey-word').nth(2)).toHaveAttribute('data-zone', 'masked')
   await expect(page.locator('.monkey-word').nth(3)).toHaveAttribute('data-zone', 'ahead')
+  const mask = page.locator('.monkey-read-ahead-mask')
+  await expect(mask).toBeVisible()
+  await expect(mask).toHaveCSS('border-radius', '3px')
+  await expect(mask).toHaveCSS('box-shadow', 'none')
+  await expect(mask).toHaveCSS('border-left-color', 'rgb(255, 55, 95)')
+  expect(await page.locator('.monkey-word[data-zone="masked"] .monkey-char').first().evaluate(el => getComputedStyle(el).color)).toBe('rgba(0, 0, 0, 0)')
   await shot(page, info, '21_read_ahead_dark')
 
   // Adjust Read Ahead Lead via Esc Command Palette
@@ -1244,7 +1282,8 @@ test('Type Read Ahead mode, Settings switch, Esc Command Palette, opaque mask & 
 
   await page.getByRole('radio', {name: 'Aveno'}).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  await page.locator('.monkey-viewport-wrap').focus()
+  await stream.focus()
+  await expect(stream).toHaveCSS('outline-style', 'none')
   await shot(page, info, '22_read_ahead_light')
   await page.setViewportSize({width: 375, height: 812})
   await expect.poll(() => fit(page)).toBe(true)

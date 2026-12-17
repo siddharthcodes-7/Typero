@@ -36,7 +36,7 @@ export const settings = {
   caretStyle: choice('Caret', 'Caret style', ['off', 'default', 'block', 'outline', 'underline'], 'default'),
   paceCaret: choice('Caret', 'Pace caret', ['off', 'avg', 'pb', 'custom'], 'off'),
   paceWpm: number('Caret', 'Pace caret speed', 1, 500, 60, ' WPM'),
-  fontSize: range('Appearance', 'Word font size', 18, 56, 30, 'px'),
+  fontSize: range('Appearance', 'Word font size', 18, 56, 32, 'px'),
   readAhead: toggle('Appearance', 'Read ahead'),
   readAheadLead: range('Appearance', 'Read ahead lead', 1, 5, 2, ' words'),
   tapeMode: choice('Appearance', 'Tape mode', ['off', 'letter', 'word'], 'off'),

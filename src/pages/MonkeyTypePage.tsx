@@ -43,9 +43,9 @@ const MODE_OPTIONS: { value: MonkeyMode; label: string }[] = [
 const TIME_PRESETS = [15, 30, 60, 120] as const
 const WORD_PRESETS = [10, 25, 50, 100] as const
 const QUOTE_GROUPS: QuoteLengthGroup[] = ['all', 'short', 'medium', 'long', 'thicc']
-const LINE_HEIGHT_PX = 50
+const LINE_HEIGHT_PX = 53
 const CARET_OFFSET_Y = 7
-const CARET_DEFAULT_HEIGHT = 36
+const CARET_DEFAULT_HEIGHT = 38
 type RunPhase = 'idle' | 'typing' | 'done'
 
 interface EngineState {
@@ -190,6 +190,7 @@ export function MonkeyTypePage() {
 
   const [phase, setPhase] = useState<RunPhase>('idle')
   const [wordIndex, setWordIndex] = useState<number>(0)
+  const readAheadMaskActive = readAheadActive && wordIndex >= 1
   const [currentInput, setCurrentInput] = useState<string>('')
   const [wordInputs, setWordInputs] = useState<string[]>([])
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0)
@@ -760,28 +761,28 @@ export function MonkeyTypePage() {
     const row = Math.round(position.rowY / lineHeight)
     const tapeTarget = effectiveTape === 'word' ? position.wordX : position.x
     const viewportWidth = container.parentElement?.clientWidth ?? 0
-    const anchorRatio = readAheadActive ? 0.36 : preferences.tapeMargin / 100
+    const anchorRatio = readAheadActive ? 0.5 : preferences.tapeMargin / 100
     const nextScroll = effectiveTape !== 'off'
-      ? Math.max(0, tapeTarget - viewportWidth * anchorRatio)
-      : showAllLines ? 0 : Math.max(0, (row - 1) * lineHeight)
+      ? Math.round(viewportWidth * anchorRatio - tapeTarget)
+      : showAllLines ? 0 : -Math.max(0, (row - 1) * lineHeight)
     setScrollOffset(prev => (prev === nextScroll ? prev : nextScroll))
     setCaretPos(position)
 
-    if (readAheadActive) {
+    if (readAheadMaskActive) {
       const lastMaskedIdx = Math.min(wordsRef.current.length - 1, wordIndex + readAheadLead - 1)
       const firstMasked = container.querySelector<HTMLElement>(`[data-word="${wordIndex}"]`)
       const lastMasked = container.querySelector<HTMLElement>(`[data-word="${lastMaskedIdx}"]`)
       if (firstMasked && lastMasked) {
-        const left = Math.max(-4, firstMasked.offsetLeft - 6)
-        const right = lastMasked.offsetLeft + lastMasked.offsetWidth + 6
-        setMaskRect({ left, width: Math.max(24, right - left) })
+        const left = firstMasked.offsetLeft - 4
+        const right = lastMasked.offsetLeft + lastMasked.offsetWidth + 4
+        setMaskRect({ left, width: Math.max(16, right - left) })
       } else {
         setMaskRect(null)
       }
     } else {
       setMaskRect(prev => (prev === null ? null : null))
     }
-  }, [wordIndex, currentInput, phase, fontSize, effectiveTape, readAheadActive, readAheadLead, showAllLines, preferences.tapeMargin, preferences.hideExtraLetters])
+  }, [wordIndex, currentInput, phase, fontSize, effectiveTape, readAheadActive, readAheadMaskActive, readAheadLead, showAllLines, preferences.tapeMargin, preferences.hideExtraLetters])
 
   useLayoutEffect(() => {
     measureCaretAndScroll()
@@ -1138,7 +1139,7 @@ export function MonkeyTypePage() {
               aria-busy={loading}
               style={{
                 '--monkey-word-size': `${fontSize}px`,
-                '--monkey-line-height': `${Math.round(fontSize * 5 / 3)}px`,
+                '--monkey-line-height': `${Math.round(fontSize * 1.65)}px`,
                 '--monkey-line-width': preferences.maxLineWidth ? `${preferences.maxLineWidth}%` : '100%',
                 '--monkey-caret-speed': `${smoothCaretMs}ms`,
                 '--monkey-line-speed': preferences.smoothLineScroll ? '150ms' : '0ms',
@@ -1151,10 +1152,10 @@ export function MonkeyTypePage() {
               <div className="monkey-words-viewport">
                 <div
                   ref={wordsContainerRef}
-                  className="monkey-words-inner"
-                  style={{ transform: effectiveTape === 'off' ? `translate3d(0, -${scrollOffset}px, 0)` : `translate3d(-${scrollOffset}px, 0, 0)` }}
+                  className={`monkey-words-inner${phase === 'idle' && wordIndex === 0 && currentInput.length === 0 ? ' is-instant' : ''}`}
+                  style={{ transform: effectiveTape === 'off' ? `translate3d(0, ${scrollOffset}px, 0)` : `translate3d(${scrollOffset}px, 0, 0)` }}
                 >
-                  {!readAheadActive && (
+                  {!readAheadMaskActive && (
                     <i
                       className={`monkey-caret${phase === 'typing' ? ' is-active' : ''}${wordIndex === 0 && currentInput.length === 0 ? ' is-instant' : ''}`}
                       style={{
@@ -1165,7 +1166,7 @@ export function MonkeyTypePage() {
                       aria-hidden="true"
                     />
                   )}
-                  {readAheadActive && maskRect && (
+                  {readAheadMaskActive && maskRect && (
                     <div
                       className="monkey-read-ahead-mask"
                       aria-hidden="true"
@@ -1203,9 +1204,11 @@ export function MonkeyTypePage() {
                     const readAheadZone = readAheadActive
                       ? wIdx < wordIndex
                         ? 'past'
-                        : wIdx < wordIndex + readAheadLead
+                        : readAheadMaskActive && wIdx < wordIndex + readAheadLead
                           ? 'masked'
-                          : 'ahead'
+                          : wIdx === wordIndex
+                            ? 'active'
+                            : 'ahead'
                       : undefined
                     return (
                       <span
