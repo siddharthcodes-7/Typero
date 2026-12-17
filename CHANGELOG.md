@@ -12,3 +12,4 @@ Chronological development and verification notes for Typero.
 
 ## 2026-12-17
 - Specified bigram, trigram, and quadrigram scope filters with speed/accuracy gates. (2026-12-17 09:15:00 +0530)
+- Documented custom token parsing and validation rules for Ngram Type dialogs. (2026-12-17 11:00:00 +0530)
