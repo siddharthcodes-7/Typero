@@ -14,3 +14,4 @@ Chronological development and verification notes for Typero.
 - Specified bigram, trigram, and quadrigram scope filters with speed/accuracy gates. (2026-12-17 09:15:00 +0530)
 - Documented custom token parsing and validation rules for Ngram Type dialogs. (2026-12-17 11:00:00 +0530)
 - Tuned upcoming-word opacity masking and centered horizontal tape scroll tracking. (2026-12-17 12:45:00 +0530)
+- Documented instant Command Palette access and keyboard navigation shortcuts in Type. (2026-12-17 14:20:00 +0530)
