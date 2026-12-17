@@ -16,3 +16,4 @@ Chronological development and verification notes for Typero.
 - Tuned upcoming-word opacity masking and centered horizontal tape scroll tracking. (2026-12-17 12:45:00 +0530)
 - Documented instant Command Palette access and keyboard navigation shortcuts in Type. (2026-12-17 14:20:00 +0530)
 - Outlined keystroke dwell, spacing variance, and dual-clock drift integrity checks. (2026-12-17 15:50:00 +0530)
+- Specified 24h strike escalation, hashed blocklist storage, and QMK lbOptOut toggles. (2026-12-17 17:00:00 +0530)
