@@ -32,10 +32,14 @@ export const MONKEYTYPE_LANGUAGES: readonly MonkeyLanguageMeta[] = [
   { id: 'english_5k', label: 'english 5k', subtitle: 'Top 5,000 standard vocabulary', wordCountHint: '5k words' },
   { id: 'english_10k', label: 'english 10k', subtitle: 'Top 10,000 extended vocabulary', wordCountHint: '10k words' },
   { id: 'english_25k', label: 'english 25k', subtitle: 'Broad 25,000 English word corpus', wordCountHint: '25k words' },
-  { id: 'english_commonly_misspelled', label: 'english commonly misspelled', subtitle: 'High-slip spelling targets', wordCountHint: '2.2k words' },
-  { id: 'english_contractions', label: 'english contractions', subtitle: 'Apostrophes and shortened forms', wordCountHint: '290+ words' },
-  { id: 'english_medical', label: 'english medical', subtitle: 'Anatomy & clinical terms', wordCountHint: '740+ words' },
-  { id: 'english_shakespearean', label: 'english shakespearean', subtitle: 'Archaic & literary phrasing', wordCountHint: '310+ words' },
+  { id: 'english_450k', label: 'english 450k', subtitle: 'Large English vocabulary archive', wordCountHint: '450k words' },
+  { id: 'english_commonly_misspelled', label: 'english commonly misspelled', subtitle: 'Frequently misspelled words', wordCountHint: '1,729 words' },
+  { id: 'english_contractions', label: 'english contractions', subtitle: 'Apostrophes and shortened forms', wordCountHint: '183 words' },
+  { id: 'english_doubleletter', label: 'english doubleletter', subtitle: 'Words with repeated letters', wordCountHint: '202 words' },
+  { id: 'english_shakespearean', label: 'english shakespearean', subtitle: 'Archaic and literary phrasing', wordCountHint: '193 words' },
+  { id: 'english_old', label: 'english old', subtitle: 'Old English vocabulary', wordCountHint: '200 words' },
+  { id: 'english_medical', label: 'english medical', subtitle: 'Anatomy and clinical terms', wordCountHint: '580 words' },
+  { id: 'english_legal', label: 'english legal', subtitle: 'Legal terms and phrases', wordCountHint: '1,102 words' },
 ] as const
 
 const languageCache = new Map<string, Promise<MonkeyLanguageFile>>()
@@ -45,19 +49,43 @@ export function getLanguageMeta(id: string): MonkeyLanguageMeta {
   return MONKEYTYPE_LANGUAGES.find(entry => entry.id === id) ?? MONKEYTYPE_LANGUAGES[0]
 }
 
+async function fetchWordList(url: string) {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`Unable to load word list (${response.status})`)
+  return response.json() as Promise<Partial<MonkeyLanguageFile>>
+}
+
+function loadLargeWordList(url: string) {
+  return new Promise<Partial<MonkeyLanguageFile>>((resolve, reject) => {
+    const worker = new Worker(new URL('./wordListWorker.ts', import.meta.url), {type: 'module'})
+    worker.onmessage = ({data}) => {
+      worker.terminate()
+      if (data.error) reject(new Error(data.error))
+      else resolve(data.list)
+    }
+    worker.onerror = () => {
+      worker.terminate()
+      reject(new Error('Unable to open the word list worker'))
+    }
+    worker.postMessage(url)
+  }).catch(() => fetchWordList(url))
+}
+
 export function loadLanguageWords(id: string): Promise<MonkeyLanguageFile> {
   const safeId = MONKEYTYPE_LANGUAGES.some(entry => entry.id === id) ? id : 'english'
   const cached = languageCache.get(safeId)
   if (cached) return cached
 
-  const req = fetch(`/data/monkeytype/languages/${safeId}.json`)
-    .then(async res => {
-      if (!res.ok) throw new Error(`Unable to load word list (${res.status})`)
-      const json = (await res.json()) as Partial<MonkeyLanguageFile>
-      if (!Array.isArray(json.words) || json.words.length === 0) {
+  const url = `/data/monkeytype/languages/${safeId}.json`
+  const req = (safeId === 'english_450k' ? loadLargeWordList(url) : fetchWordList(url))
+    .then(json => {
+      // The large list is already tokenized. Avoid a second pass over 450,012 entries.
+      const words = !Array.isArray(json.words) ? [] : safeId === 'english_450k' ? json.words :
+        json.words.flatMap(word => typeof word === 'string' ? word.trim().split(/(?:,\s+|\s+)/).filter(Boolean) : [])
+      if (!words.length) {
         throw new Error(`Invalid word list: ${safeId}`)
       }
-      return { name: json.name ?? safeId, words: json.words.filter((w): w is string => typeof w === 'string' && w.length > 0) }
+      return { name: json.name ?? safeId, words }
     })
     .catch(err => {
       languageCache.delete(safeId)
@@ -159,9 +187,11 @@ export function generateWords({
     if (injectNumber) {
       token = randomNumberToken()
     } else {
-      let candidate = pool[randomInt(pool.length)]
+      let index = randomInt(pool.length)
+      let candidate = pool[index]
       if (pool.length > 1 && candidate === prev) {
-        candidate = pool[(pool.indexOf(candidate) + 1 + randomInt(pool.length - 1)) % pool.length]
+        index = (index + 1 + randomInt(pool.length - 1)) % pool.length
+        candidate = pool[index]
       }
       prev = candidate
       token = candidate

@@ -7,7 +7,6 @@ import { OBSIDIAN_ACCENT, useTyperoTheme } from '@/context/ThemeContext'
 import { click, useDomValue } from '@/lib/controls'
 import type { Achievement, Unit } from '@/lib/runtime'
 import type { UnitProgress } from '@/lib/courseProgress'
-import { CourseTaskStrip } from './CourseAnalysis'
 
 const languages = ['Python', 'JavaScript', 'C++', 'Java'].map(value => ({value, label: value}))
 
@@ -52,14 +51,12 @@ export function HandGestureLab({
   title,
   free,
   feedback,
-  retry,
   back,
   course,
 }: {
   title: string | null
   free: boolean
   feedback: string
-  retry: (() => void) | null
   back: () => void
   course: ActiveCourseContext | null
 }) {
@@ -110,7 +107,6 @@ export function HandGestureLab({
       </div>
 
       {feedback && <p role="status" id="course-feedback">{feedback}</p>}
-      {retry && <GlassButton material="tinted" className="glass-primary" id="course-retry" onClick={retry}>Retry task</GlassButton>}
 
       <div hidden>
         <div className="languages" data-language="Python">{languages.map(({value}) => <button key={value} aria-pressed={value === 'Python'}>{value}</button>)}</div>
@@ -137,9 +133,6 @@ export function HandGestureLab({
           <div id="lesson-progress-fill" className="lesson-progress-fill" />
         </div>
       </BentoPanel>
-
-      {course && <CourseTaskStrip current={course.taskIndex} progress={course.progressFor(course.unit)}
-        onSelect={task => course.onSelectTask(course.achievementIndex, course.unit, task)} />}
 
       <div className="lab-toolbar">
         <div id="coach" role="status" aria-atomic="true">Loading code…</div>

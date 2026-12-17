@@ -1,18 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { GlassActionButton, GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { AmbientBackdrop, BentoPanel, PageTitle } from '@/components/layout/BentoPanel'
+import { AmbientBackdrop, BentoPanel } from '@/components/layout/BentoPanel'
 import { GlassModal } from '@/components/layout/GlassModal'
-import { readName, type Achievement, type Unit } from '@/lib/runtime'
+import { readName, hrefs, type Achievement, type Unit } from '@/lib/runtime'
 import { useSaveRevision } from '@/lib/controls'
 import { courseKey, recordCourseTask, summarizeUnit, type CourseProgress } from '@/lib/courseProgress'
-import {
-  KEY_ROW_OPTIONS,
-  LEARN_KEYS,
-  buildFocusedKeyDrill,
-  findUnitsForKey,
-  type KeyRowGroup,
-  type LearnKeyDef,
-} from '@/lib/learnKeys'
 import { HandGestureLab, type ActiveCourseContext } from './HandGestureLab'
 import { CourseAnalysis, type Analysis } from './CourseAnalysis'
 
@@ -21,7 +13,6 @@ type Lesson =
   | { kind: 'course'; unit: Unit; achievement: number; task: number }
   | { kind: 'free' }
   | { kind: 'weak'; keys: string[] }
-  | { kind: 'key'; label: string; text: string }
 
 export function CourseHub({ ready }: {ready: boolean}) {
   const [tab, setTab] = useState(0)
@@ -29,12 +20,8 @@ export function CourseHub({ ready }: {ready: boolean}) {
     new URLSearchParams(location.search).get('practice') === 'free' ? {kind: 'free'} : null,
   )
   const [feedback, setFeedback] = useState('')
-  const [retry, setRetry] = useState(false)
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [certificate, showCertificate] = useState<Achievement | null>(null)
-  const [keyGroup, setKeyGroup] = useState<KeyRowGroup>('all')
-  const [selectedKeyId, setSelectedKeyId] = useState<string | null>(null)
-
   const revision = useSaveRevision(courseKeys)
   const curriculum = ready ? window.TyperoCurriculum : []
   const selected = curriculum[tab]
@@ -43,32 +30,11 @@ export function CourseHub({ ready }: {ready: boolean}) {
     [unit.id, summarizeUnit(unit, progress[unit.id])] as const))), [curriculum, progress])
   const progressFor = (unit: Unit) => unitProgress.get(unit.id)!
 
-  const selectedKeyDef: LearnKeyDef | null = useMemo(
-    () => LEARN_KEYS.find(entry => entry.id === selectedKeyId) ?? null,
-    [selectedKeyId],
-  )
-
-  const keyMatches = useMemo(
-    () => (selectedKeyDef ? findUnitsForKey(curriculum, selectedKeyDef) : []),
-    [curriculum, selectedKeyDef],
-  )
-
-  const highlightedUnitIds = useMemo(
-    () => new Set(keyMatches.map(match => match.unit.id)),
-    [keyMatches],
-  )
-
-  const visibleKeys = useMemo(
-    () => (keyGroup === 'all' ? LEARN_KEYS : LEARN_KEYS.filter(k => k.group === keyGroup)),
-    [keyGroup],
-  )
-
   useEffect(() => {
     if (!ready || !lesson) return
     const practice = window.TyperoHandPractice
     let activeLesson = true
     setFeedback('')
-    setRetry(false)
     window.scrollTo(0, 0)
     practice.free(lesson.kind === 'free')
 
@@ -84,12 +50,6 @@ export function CourseHub({ ready }: {ready: boolean}) {
       practice.load(drill, result => {
         window.TyperoProgress.record(result)
         setFeedback(`Complete · ${result.wpm} WPM · ${Math.round(result.accuracy)}% accuracy`)
-      })
-    } else if (lesson.kind === 'key') {
-      practice.load(lesson.text, result => {
-        window.TyperoProgress.record(result)
-        setFeedback(`Drill complete · ${result.wpm} WPM · ${Math.round(result.accuracy)}% accuracy`)
-        setRetry(true)
       })
     }
 
@@ -114,9 +74,7 @@ export function CourseHub({ ready }: {ready: boolean}) {
       ? 'Free Code Practice'
       : lesson.kind === 'weak'
         ? 'Your Problem Keys'
-        : lesson.kind === 'key'
-          ? lesson.label
-          : `Achievement ${lesson.achievement + 1} · Unit ${unitIndex + 1} · Task ${lesson.task + 1} of ${lesson.unit.tasks.length} · ${lesson.unit.tasks[lesson.task].label}`
+        : `Achievement ${lesson.achievement + 1} · Unit ${unitIndex + 1} · Task ${lesson.task + 1} of ${lesson.unit.tasks.length} · ${lesson.unit.tasks[lesson.task].label}`
 
   function selectTask(achievement: number, unit: Unit, task: number) {
     setAnalysis(null)
@@ -158,24 +116,6 @@ export function CourseHub({ ready }: {ready: boolean}) {
     } else skipActiveTask()
   }
 
-  function handleSelectKey(keyDef: LearnKeyDef) {
-    if (selectedKeyId === keyDef.id) {
-      setSelectedKeyId(null)
-      return
-    }
-    setSelectedKeyId(keyDef.id)
-    const matches = findUnitsForKey(curriculum, keyDef)
-    if (matches.length > 0 && !matches.some(m => m.achievementIndex === tab)) {
-      setTab(matches[0].achievementIndex)
-    }
-  }
-
-  function startFocusedKeyDrill(keyDef: LearnKeyDef) {
-    const matches = findUnitsForKey(curriculum, keyDef)
-    const text = buildFocusedKeyDrill(keyDef, matches[0])
-    setLesson({kind: 'key', label: `Focused Key Drill · ${keyDef.label}`, text})
-  }
-
   const courseContext: ActiveCourseContext | null =
     active
       ? {
@@ -192,7 +132,7 @@ export function CourseHub({ ready }: {ready: boolean}) {
 
   return <>
     <main id="course-hub" hidden={Boolean(lesson)}>
-      <PageTitle title="Hand Gesture Course" description="Practice with live finger guidance on a full 3D keyboard — open access to every unit and key." />
+      <h1 className="sr-only">Hand Gesture Course</h1>
       {!selected ? <p role="status">Loading course…</p> : <>
         <div className="course-features">
           <BentoPanel className="course-resume">
@@ -214,90 +154,17 @@ export function CourseHub({ ready }: {ready: boolean}) {
               else location.href = '/practice?mode=weak-keys'
             }}>Practice problem keys</GlassButton>
           </BentoPanel>
+          <BentoPanel className="course-feature">
+            <h2>Ngram Type</h2>
+            <p className="muted">Train muscle memory on high-frequency bigrams, trigrams, tetragrams, and word chunks.</p>
+            <GlassButton material="tinted" className="glass-neutral" onClick={() => location.assign(hrefs.ngram)}>
+              Start Ngram →
+            </GlassButton>
+          </BentoPanel>
         </div>
 
         <section className="course-roadmap">
           <div className="section-heading"><h2>Lesson roadmap</h2><span className="muted">{done} / {total} tasks</span></div>
-
-          <BentoPanel className="learn-key-jump" aria-label="Jump to a key">
-            <div className="learn-key-jump-head">
-              <div>
-                <h3>Jump to a key</h3>
-                <p className="muted">Select any key to highlight its unit or start a focused drill immediately.</p>
-              </div>
-              <div className="learn-key-filters" role="tablist" aria-label="Keyboard rows">
-                {KEY_ROW_OPTIONS.map(opt => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={keyGroup === opt.value}
-                    className={`learn-filter-pill${keyGroup === opt.value ? ' is-selected' : ''}`}
-                    onClick={() => setKeyGroup(opt.value)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="learn-key-pills" role="group" aria-label="Clickable keyboard keys">
-              {visibleKeys.map(keyDef => {
-                const active = selectedKeyId === keyDef.id
-                return (
-                  <button
-                    key={keyDef.id}
-                    type="button"
-                    className={`learn-key-pill${active ? ' is-selected' : ''}`}
-                    aria-pressed={active}
-                    onClick={() => handleSelectKey(keyDef)}
-                  >
-                    {keyDef.label}
-                  </button>
-                )
-              })}
-            </div>
-
-            {selectedKeyDef && (
-              <div className="learn-key-preview">
-                <div className="learn-key-preview-info">
-                  <strong>Key {selectedKeyDef.label}</strong>
-                  <span className="muted">
-                    {keyMatches.length > 0
-                      ? `${selectedKeyDef.hint} · Found in ${keyMatches.length} unit${keyMatches.length > 1 ? 's' : ''} (${curriculum[keyMatches[0].achievementIndex]?.units[keyMatches[0].unitIndex]?.title})`
-                      : `${selectedKeyDef.hint} · Dedicated focused drill ready`}
-                  </span>
-                </div>
-                <div className="learn-key-preview-actions">
-                  {keyMatches.length > 0 && (
-                    <GlassButton
-                      material="tinted"
-                      className="glass-primary"
-                      size="sm"
-                      onClick={() => launch(keyMatches[0].unit, keyMatches[0].achievementIndex)}
-                    >
-                      Start {keyMatches[0].unit.title}
-                    </GlassButton>
-                  )}
-                  <GlassButton
-                    material="tinted"
-                    className={keyMatches.length > 0 ? 'glass-neutral' : 'glass-primary'}
-                    size="sm"
-                    onClick={() => startFocusedKeyDrill(selectedKeyDef)}
-                  >
-                    Practice {selectedKeyDef.label} drill →
-                  </GlassButton>
-                  <button
-                    type="button"
-                    className="learn-clear-key"
-                    onClick={() => setSelectedKeyId(null)}
-                  >
-                    Clear
-                  </button>
-                </div>
-              </div>
-            )}
-          </BentoPanel>
 
           <GlassTabs options={curriculum.map((group, index) => ({value:String(index), label: group.title}))} value={String(tab)}
             size="lg" className="course-tabs" aria-label="Achievements" highlightClassName="glass-lens-color" onValueChange={value => setTab(Number(value))}/>
@@ -308,11 +175,10 @@ export function CourseHub({ ready }: {ready: boolean}) {
             const status = finished === unit.tasks.length ? 'completed' : finished > 0 ? 'in-progress' : 'not-started'
             const statusText = status === 'completed' ? 'Completed' : status === 'in-progress' ? 'In Progress' : 'Not Started'
             const label = status === 'completed' ? 'Review' : status === 'in-progress' ? 'Continue' : 'Start'
-            const highlighted = highlightedUnitIds.has(unit.id)
 
             return <BentoPanel
               key={unit.id}
-              className={`course-card${highlighted ? ' is-key-match' : ''}`}
+              className="course-card"
               data-status={status}
             >
               <div className="section-heading">
@@ -337,7 +203,6 @@ export function CourseHub({ ready }: {ready: boolean}) {
       title={title}
       free={lesson?.kind === 'free'}
       feedback={feedback}
-      retry={retry && lesson ? () => setLesson({...lesson}) : null}
       back={backToRoadmap}
       course={courseContext}
     />

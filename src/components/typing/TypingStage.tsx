@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { GlassBadge, GlassTabs } from '@/components/liquid-glass'
 import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
-import { AmbientBackdrop, BentoPanel, PageTitle } from '@/components/layout/BentoPanel'
+import { AmbientBackdrop, BentoPanel } from '@/components/layout/BentoPanel'
 import { OBSIDIAN_ACCENT, useTyperoTheme } from '@/context/ThemeContext'
 import { click, useDomValue } from '@/lib/controls'
 import { LiveMetricsPanel } from './LiveMetricsPanel'
@@ -95,7 +95,7 @@ export function TypingStage() {
     ? {Hard: '#f7768e', Medium: '#ff9f0a', Easy: '#ff375f'}
     : {Hard: '#e45a67', Medium: '#d48b31', Easy: '#80b667'}
   return <main className="typing-page">
-    <PageTitle title="Type Practice" description="Start typing to begin. Press Esc to restart." />
+    <h1 className="sr-only">Type Practice</h1>
     <AmbientBackdrop className="typing-controls chrome">
       <GlassTabs size="lg" options={languages} value={lang} aria-label="Language" highlightClassName="glass-lens-color" onValueChange={v => click('#lang-group [data-lang="' + v + '"]')} />
       <GlassTabs size="lg" options={modes} value={mode} aria-label="Mode" highlightClassName="glass-lens-color" onValueChange={v => click('#mode-group [data-mode="' + v + '"]')} />

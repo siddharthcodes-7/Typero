@@ -91,10 +91,12 @@ export const MonkeyKeyboard = memo(function MonkeyKeyboard({
   nextChar,
   pressedKey,
   size,
+  legend,
 }: {
   nextChar: string
   pressedKey: string | null
   size: number
+  legend: 'lowercase' | 'uppercase' | 'blank'
 }) {
   const expected = normalizeKeyId(nextChar)
 
@@ -113,6 +115,8 @@ export const MonkeyKeyboard = memo(function MonkeyKeyboard({
                 key={keyDef.id}
                 style={{ gridColumn: `${keyDef.id === ' ' ? '16 / ' : ''}span ${keyDef.units ?? 4}` }}
                 data-key={keyDef.id}
+                data-legend={legend}
+                aria-label={keyDef.label}
                 data-next={isNext ? 'true' : undefined}
                 data-pressed={isPressed ? 'true' : undefined}
                 className={[
@@ -123,7 +127,7 @@ export const MonkeyKeyboard = memo(function MonkeyKeyboard({
                   .filter(Boolean)
                   .join(' ')}
               >
-                <span>{keyDef.label}</span>
+                <span>{legend === 'blank' ? '' : legend === 'lowercase' ? keyDef.label.toLowerCase() : keyDef.label}</span>
               </kbd>
             )
           })}

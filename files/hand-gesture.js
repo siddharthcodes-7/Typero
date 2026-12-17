@@ -483,7 +483,10 @@
     if (typed.length !== 1) return;
     event.preventDefault();
     const correct = indent || typed === text[position];
-    if (!lessonRun.start) lessonRun.start = performance.now();
+    if (!lessonRun.start) {
+      lessonRun.start = performance.now();
+      TyperoProgress.start?.("learn");
+    }
     lessonRun.keys++;
     if (correct) lessonRun.hits++;
     const elapsed = performance.now() - lessonRun.start;

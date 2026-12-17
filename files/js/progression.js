@@ -3,6 +3,7 @@
 
   const progressKey = "typero.progress.v1";
   const garageKey = "typero.garage.v1";
+  const statsKey = "typero.stats.v1";
   const memory = new Map();
   function read(key, fallback) {
     try { return JSON.parse(localStorage.getItem(key)) ?? memory.get(key) ?? fallback; }
@@ -76,5 +77,16 @@
     }
     write(garageKey, {...read(garageKey, {}), [group]:id});
   }
-  window.TyperoProgress = { read, write, record, lethalWin, getStats, selected, equip, registry, dateKey };
+  function start(mode) {
+    const saved = read(statsKey, {});
+    const counts = { ...(saved.byMode || {}) };
+    if (mode) counts[mode] = (counts[mode] || 0) + 1;
+    write(statsKey, {
+      ...saved,
+      joinedAt: saved.joinedAt || Date.now(),
+      started: (saved.started || 0) + 1,
+      byMode: counts,
+    });
+  }
+  window.TyperoProgress = { read, write, start, record, lethalWin, getStats, selected, equip, registry, dateKey };
 })();

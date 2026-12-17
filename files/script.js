@@ -530,6 +530,7 @@ function skipIndent() {
 function typeChar(ch) {
   if (!st.start) {                         // timer starts on the first keystroke
     st.start = performance.now();
+    TyperoProgress.start?.("code");
     timer = setInterval(updateStats, 100);
     if (st.mode === "time") {
       expireTimer = setTimeout(() => {
@@ -604,7 +605,15 @@ function finish(timedOut = false) {
     });
   }
   const id = crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
-  const result = TyperoProgress.record({id, wpm:s.net, accuracy:s.acc, mode:currentLang+" · "+currentMode});
+  const result = TyperoProgress.record({
+    id,
+    wpm: s.net,
+    rawWpm: s.raw,
+    accuracy: s.acc,
+    ms: Math.round(s.secs * 1000),
+    chars: { correct: st.hits, incorrect: Math.max(0, st.keys - st.hits), extra: 0, missed: 0 },
+    mode: currentLang + " · " + currentMode,
+  });
   if (result.pb) window.TyperoFeedback?.("Personal best · " + result.wpm + " WPM");
   const report = TyperoAnalytics.finish(st.telemetry,result);
   TyperoCloud?.submitScore(report);

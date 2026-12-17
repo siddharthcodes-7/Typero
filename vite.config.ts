@@ -4,7 +4,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 
-const entryPoints = new Set(['/type', '/practice', '/learn', '/race', '/progress', '/welcome', '/hand-gesture.html', '/race-vs.html', '/welcome.html'])
+const entryPoints = new Set(['/type', '/practice', '/learn', '/learn/ngram', '/race', '/progress', '/profile', '/welcome', '/hand-gesture.html', '/race-vs.html', '/welcome.html'])
 
 function typeroAssets(): Plugin {
   function routes(request: IncomingMessage, _response: ServerResponse, next: () => void) {

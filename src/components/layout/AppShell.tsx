@@ -32,7 +32,8 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   const editURL = welcomeURL(route, true)
   const handle = readName()
   const inActiveRace = route === 'race' && Boolean(racePhase) && racePhase !== 'idle'
-  const activeLabel = navigation.find(([key]) => route === key)?.[1]
+  const navRoute = route === 'ngram' ? 'learn' : route
+  const activeLabel = route === 'ngram' ? 'Ngram Type' : navigation.find(([key]) => route === key)?.[1]
 
   useEffect(() => {
     const query = matchMedia('(min-width: 860px)')
@@ -76,7 +77,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
           <Brand />
           <nav aria-label="Workspace" className="topbar-nav">
             {navigation.map(([key, label]) => (
-              <a key={key} href={hrefs[key]} aria-current={route === key ? 'page' : undefined}>{label}</a>
+              <a key={key} href={hrefs[key]} aria-current={navRoute === key ? 'page' : undefined}>{label}</a>
             ))}
           </nav>
           {activeLabel && <span className="topbar-crumb">{activeLabel}</span>}
@@ -87,8 +88,9 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
           </GlassButton>
           <GlassTabs className="theme-tabs topbar-hide-sm" aria-label="Appearance" size="sm" options={themeOptions}
             value={theme} onValueChange={setTheme} highlightClassName="glass-lens-color" />
-          <a id="typeroUserBadge" className="topbar-user topbar-hide-sm" href={editURL}
-            aria-label={'Edit username @' + handle} title="Change username">@{handle}</a>
+          <a id="typeroUserBadge" className="topbar-user topbar-hide-sm" href={hrefs.profile}
+            aria-current={route === 'profile' ? 'page' : undefined}
+            aria-label={'Profile for @' + handle} title="Open Profile & Analytics">@{handle}</a>
           <GlassButton size="sm" material="tinted" className="glass-neutral topbar-hide-sm" onClick={() => open('account')}>
             Account
           </GlassButton>
@@ -104,7 +106,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
         <div id="mobile-nav-drawer" className="mobile-drawer">
           <nav aria-label="Mobile workspace" className="mobile-drawer-links">
             {navigation.map(([key, label]) => (
-              <a key={key} href={hrefs[key]} aria-current={route === key ? 'page' : undefined} onClick={() => setMenu(false)}>{label}</a>
+              <a key={key} href={hrefs[key]} aria-current={navRoute === key ? 'page' : undefined} onClick={() => setMenu(false)}>{label}</a>
             ))}
           </nav>
           <div className="mobile-drawer-tools">
@@ -113,7 +115,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
             <div className="inline-actions">
               <GlassButton size="sm" material="tinted" className="glass-neutral" onClick={() => open('garage')}>Garage</GlassButton>
               <GlassButton size="sm" material="tinted" className="glass-neutral" onClick={() => open('account')}>Account</GlassButton>
-              <a className="topbar-user" href={editURL}>@{handle}</a>
+              <a className="topbar-user" href={hrefs.profile} aria-current={route === 'profile' ? 'page' : undefined}>@{handle}</a>
             </div>
           </div>
         </div>

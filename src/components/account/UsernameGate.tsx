@@ -53,8 +53,13 @@ export function UsernameGate() {
       return
     }
     try {
+      const prevProfile = window.TyperoProgress?.read<{ joinedAt?: number }>('typero.profile.v1', {}) ?? {}
       localStorage.setItem('typero.username', name)
-      localStorage.setItem('typero.profile.v1', JSON.stringify({name, updatedAt: Date.now()}))
+      localStorage.setItem('typero.profile.v1', JSON.stringify({
+        name,
+        joinedAt: prevProfile.joinedAt ?? Date.now(),
+        updatedAt: Date.now(),
+      }))
       location.replace(welcomeDestination())
     } catch { setError('Allow browser storage to save your username.') }
   }

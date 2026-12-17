@@ -7,14 +7,19 @@ import {
   NumberPromptDialog,
 } from '@/components/monkey/MonkeyDialogs'
 import { MonkeyKeyboard, normalizeKeyId } from '@/components/monkey/MonkeyKeyboard'
-import { readTypingPreferences, restartChord, saveTypingPreferences, TypingSettings } from '@/components/monkey/TypingSettings'
+import { TypeCommandPalette, TypingSettings } from '@/components/monkey/TypingSettings'
+import { playTypeSound, unlockTypeAudio } from '@/lib/typeAudio'
+import { prepareWords, stripAccents } from '@/lib/typingText'
+import {
+  commandPaletteShortcut, isCommandPaletteShortcut, readTypingPreferences, restartChord, restartShortcut,
+  saveTypingPreferences, type TypingPreferences,
+} from '@/lib/typingPreferences'
 import {
   MonkeyResults,
   type MonkeyCompletedResult,
   type MonkeySamplePoint,
 } from '@/components/monkey/MonkeyResults'
 import {
-  DEFAULT_CUSTOM_TEXT,
   generateWords,
   getLanguageMeta,
   loadEnglishQuotes,
@@ -25,7 +30,7 @@ import {
   type MonkeyQuote,
   type QuoteLengthGroup,
 } from '@/lib/monkeytypeData'
-import type { TyperoTelemetryRun } from '@/lib/runtime'
+import type { Run, TyperoTelemetryRun } from '@/lib/runtime'
 
 const MODE_OPTIONS: { value: MonkeyMode; label: string }[] = [
   { value: 'time', label: 'time' },
@@ -41,14 +46,13 @@ const QUOTE_GROUPS: QuoteLengthGroup[] = ['all', 'short', 'medium', 'long', 'thi
 const LINE_HEIGHT_PX = 50
 const CARET_OFFSET_Y = 7
 const CARET_DEFAULT_HEIGHT = 36
-const SHOW_KEYBOARD_KEY = 'typero.monkey.showKeyboard'
-const LANGUAGE_STORAGE_KEY = 'typero.monkey.language'
-
 type RunPhase = 'idle' | 'typing' | 'done'
 
 interface EngineState {
   phase: RunPhase
   startedAt: number
+  wordStartedAt: number
+  lastBurst: number
   keystrokes: number
   errorKeystrokes: number
   telemetry: TyperoTelemetryRun | null
@@ -56,23 +60,6 @@ interface EngineState {
   wordIndex: number
   currentInput: string
   points: MonkeySamplePoint[]
-}
-
-function readStoredBoolean(key: string, fallback: boolean): boolean {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw === null ? fallback : JSON.parse(raw) === true
-  } catch {
-    return fallback
-  }
-}
-
-function readStoredString(key: string, fallback: string): string {
-  try {
-    return localStorage.getItem(key) || fallback
-  } catch {
-    return fallback
-  }
 }
 
 function computeStats(
@@ -123,14 +110,32 @@ function computeStats(
   }
 
   const rawChars = Math.max(correct + incorrect + extra, state.keystrokes)
-  const wpm = Math.max(0, Math.round(correct / 5 / minutes))
-  const rawWpm = Math.max(0, Math.round(rawChars / 5 / minutes))
+  const wpm = correct / 5 / minutes
+  const rawWpm = rawChars / 5 / minutes
   const accuracy =
     state.keystrokes > 0
-      ? Math.max(0, Math.min(100, Math.round(((state.keystrokes - state.errorKeystrokes) / state.keystrokes) * 100)))
+      ? Math.max(0, Math.min(100, ((state.keystrokes - state.errorKeystrokes) / state.keystrokes) * 100))
       : 100
 
   return { wpm, rawWpm, accuracy, chars: { correct, incorrect, extra, missed } }
+}
+
+function glyphPosition(container: HTMLElement, wordIndex: number, character: number, size: number) {
+  const word = container.querySelector<HTMLElement>(`[data-word="${wordIndex}"]`)
+  if (!word) return null
+  const box = container.getBoundingClientRect()
+  const chars = word.querySelectorAll<HTMLElement>('[data-char]')
+  const glyph = chars[character] ?? chars[chars.length - 1]
+  const rect = (glyph ?? word).getBoundingClientRect()
+  const height = glyph ? rect.height : Math.min(rect.height, size * 1.2)
+  return {
+    x: (glyph && character >= chars.length ? rect.right : rect.left) - box.left,
+    y: rect.top - box.top + (rect.height - height) / 2,
+    height,
+    width: glyph ? rect.width : size * .6,
+    wordX: word.getBoundingClientRect().left - box.left,
+    rowY: word.offsetTop,
+  }
 }
 
 function GlobeIcon() {
@@ -170,15 +175,13 @@ function RestartIcon() {
 
 export function MonkeyTypePage() {
   const { theme } = useTyperoTheme()
-  const [mode, setMode] = useState<MonkeyMode>('time')
-  const [durationSeconds, setDurationSeconds] = useState<number>(30)
-  const [wordCount, setWordCount] = useState<number>(50)
-  const [quoteGroup, setQuoteGroup] = useState<QuoteLengthGroup>('medium')
-  const [punctuation, setPunctuation] = useState<boolean>(false)
-  const [numbers, setNumbers] = useState<boolean>(false)
-  const [languageId, setLanguageId] = useState<string>(() => readStoredString(LANGUAGE_STORAGE_KEY, 'english'))
-  const [customText, setCustomText] = useState<string>(DEFAULT_CUSTOM_TEXT)
-  const [showKeyboard, setShowKeyboard] = useState<boolean>(() => readStoredBoolean(SHOW_KEYBOARD_KEY, true))
+  const [preferences, setPreferences] = useState(readTypingPreferences)
+  const { mode, duration: durationSeconds, wordCount, quoteGroup, punctuation, numbers, language: languageId,
+    customText, britishEnglish, lazyMode, tapeMode, showAllLines, fontSize, readAhead, readAheadLead } = preferences
+  const readAheadActive = readAhead && mode !== 'zen'
+  const effectiveTape = readAheadActive ? 'word' : tapeMode
+  const showKeyboard = preferences.keymapMode !== 'off'
+  const patchPreferences = (patch: Partial<TypingPreferences>) => setPreferences(value => ({ ...value, ...patch }))
 
   const [words, setWords] = useState<string[]>([])
   const [activeQuote, setActiveQuote] = useState<MonkeyQuote | null>(null)
@@ -190,6 +193,9 @@ export function MonkeyTypePage() {
   const [currentInput, setCurrentInput] = useState<string>('')
   const [wordInputs, setWordInputs] = useState<string[]>([])
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0)
+  const [liveElapsed, setLiveElapsed] = useState(0)
+  const [blockedChar, setBlockedChar] = useState('')
+  const [capsLock, setCapsLock] = useState(false)
   const [completedResult, setCompletedResult] = useState<MonkeyCompletedResult | null>(null)
 
   const [focused, setFocused] = useState<boolean>(true)
@@ -202,14 +208,17 @@ export function MonkeyTypePage() {
   const [wordsModalOpen, setWordsModalOpen] = useState<boolean>(false)
   const [customModalOpen, setCustomModalOpen] = useState<boolean>(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [preferences, setPreferences] = useState(readTypingPreferences)
+  const [paletteOpen, setPaletteOpen] = useState(false)
 
   const [scrollOffset, setScrollOffset] = useState<number>(0)
-  const [caretPos, setCaretPos] = useState<{ x: number; y: number; height: number }>({
+  const [maskRect, setMaskRect] = useState<{ left: number; width: number } | null>(null)
+  const [caretPos, setCaretPos] = useState({
     x: 0,
     y: CARET_OFFSET_Y,
     height: CARET_DEFAULT_HEIGHT,
+    width: 16,
   })
+  const [pacePos, setPacePos] = useState<{ x: number; y: number; height: number } | null>(null)
 
   const wordPoolRef = useRef<string[]>([])
   const lastQuoteIdRef = useRef<number | undefined>(undefined)
@@ -221,10 +230,15 @@ export function MonkeyTypePage() {
   const keyFlashTimerRef = useRef<number | null>(null)
   const lastSecondRecordedRef = useRef<number>(-1)
   const secondErrorsRef = useRef<number>(0)
+  const buildId = useRef(0)
+  const playedWarning = useRef(false)
+  const resumeTypingClock = useRef<number | null>(null)
 
   const engineRef = useRef<EngineState>({
     phase: 'idle',
     startedAt: 0,
+    wordStartedAt: 0,
+    lastBurst: 0,
     keystrokes: 0,
     errorKeystrokes: 0,
     telemetry: null,
@@ -234,8 +248,10 @@ export function MonkeyTypePage() {
     points: [],
   })
 
-  const dialogOpen = langModalOpen || durationModalOpen || wordsModalOpen || customModalOpen || settingsOpen
-  const restartShortcut = preferences.shortcut
+  const dialogOpen = langModalOpen || durationModalOpen || wordsModalOpen || customModalOpen || settingsOpen || paletteOpen
+  const restart = restartShortcut(preferences)
+  const paletteShortcut = restart === 'Esc' ? commandPaletteShortcut : 'Esc'
+  const focusAfterDialog = () => viewportRef.current ?? stageRef.current?.querySelector<HTMLButtonElement>('button') ?? null
 
   useEffect(() => saveTypingPreferences(preferences), [preferences])
   const languageMeta = getLanguageMeta(languageId)
@@ -253,9 +269,13 @@ export function MonkeyTypePage() {
     setActiveQuote(quote)
     lastSecondRecordedRef.current = -1
     secondErrorsRef.current = 0
+    playedWarning.current = false
+    resumeTypingClock.current = null
     engineRef.current = {
       phase: 'idle',
       startedAt: 0,
+      wordStartedAt: 0,
+      lastBurst: 0,
       keystrokes: 0,
       errorKeystrokes: 0,
       telemetry: null,
@@ -269,35 +289,44 @@ export function MonkeyTypePage() {
     setCurrentInput('')
     setWordInputs([])
     setElapsedSeconds(0)
+    setLiveElapsed(0)
+    setBlockedChar('')
+    setPacePos(null)
     setCompletedResult(null)
     setFocusFaded(false)
     setTabPrimed(false)
     setScrollOffset(0)
-    setCaretPos({ x: 0, y: CARET_OFFSET_Y, height: CARET_DEFAULT_HEIGHT })
+    setCaretPos({ x: 0, y: CARET_OFFSET_Y, height: CARET_DEFAULT_HEIGHT, width: 16 })
     setFocused(true)
   }, [])
 
   const buildFreshTest = useCallback(async () => {
+    const generation = ++buildId.current
+    const load = (nextWords: string[], quote: MonkeyQuote | null) => {
+      if (generation === buildId.current) resetEngine(prepareWords(nextWords, britishEnglish, lazyMode), quote)
+    }
     setLoading(true)
     setLoadError('')
     try {
       if (mode === 'zen') {
-        resetEngine([''], null)
+        load([''], null)
         return
       }
       if (mode === 'custom') {
-        resetEngine(parseCustomWords(customText), null)
+        load(parseCustomWords(customText), null)
         return
       }
       if (mode === 'quote') {
         const data = await loadEnglishQuotes()
+        if (generation !== buildId.current) return
         const picked = pickQuote(data, quoteGroup, lastQuoteIdRef.current)
         lastQuoteIdRef.current = picked.id
-        resetEngine(picked.text.trim().split(/\s+/), picked)
+        load(picked.text.trim().split(/\s+/), picked)
         return
       }
 
       const file = await loadLanguageWords(languageId)
+      if (generation !== buildId.current) return
       wordPoolRef.current = file.words
       const targetCount = mode === 'words' ? wordCount : 80
       const generated = generateWords({
@@ -307,32 +336,21 @@ export function MonkeyTypePage() {
         numbers,
         isFiniteSentence: mode === 'words',
       })
-      resetEngine(generated, null)
+      load(generated, null)
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Unable to load Monkeytype word data.')
+      if (generation === buildId.current) setLoadError(err instanceof Error ? err.message : 'Unable to load the word list.')
     } finally {
-      setLoading(false)
+      if (generation === buildId.current) setLoading(false)
     }
-  }, [mode, wordCount, quoteGroup, languageId, punctuation, numbers, customText, resetEngine])
+  }, [mode, durationSeconds, wordCount, quoteGroup, languageId, punctuation, numbers, customText,
+    britishEnglish, lazyMode, resetEngine])
 
   useEffect(() => {
     void buildFreshTest()
   }, [buildFreshTest])
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(SHOW_KEYBOARD_KEY, JSON.stringify(showKeyboard))
-    } catch {}
-  }, [showKeyboard])
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(LANGUAGE_STORAGE_KEY, languageId)
-    } catch {}
-  }, [languageId])
-
   const completeTest = useCallback(
-    (overrideElapsedMs?: number, includeFinalWord = true) => {
+    (overrideElapsedMs?: number, includeFinalWord = true, reason?: string) => {
       const eng = engineRef.current
       if (eng.phase === 'done') return
       const nowMs = performance.now()
@@ -340,11 +358,16 @@ export function MonkeyTypePage() {
       eng.phase = 'done'
 
       const stats = computeStats(eng, wordsRef.current, mode, elapsedMs, includeFinalWord)
+      const failure = reason ?? (
+        preferences.minWpm === 'custom' && stats.wpm < preferences.minWpmValue ? `Minimum speed was ${preferences.minWpmValue} WPM.` :
+        preferences.minAccuracy === 'custom' && stats.accuracy < preferences.minAccuracyValue
+          ? `Minimum accuracy was ${preferences.minAccuracyValue}%.` : undefined
+      )
       const finalSec = Math.max(1, Math.round(elapsedMs / 1000))
       const lastPoint = eng.points[eng.points.length - 1]
       const points: MonkeySamplePoint[] =
         !lastPoint || lastPoint.second < finalSec
-          ? [...eng.points, { second: finalSec, net: stats.wpm, raw: stats.rawWpm, errors: secondErrorsRef.current }]
+          ? [...eng.points, { second: finalSec, net: Math.round(stats.wpm), raw: Math.round(stats.rawWpm), errors: secondErrorsRef.current }]
           : eng.points
 
       if (eng.telemetry) {
@@ -367,16 +390,17 @@ export function MonkeyTypePage() {
         testType = `custom · ${wordsRef.current.length} words`
       }
 
-      const id = `monkey-${Date.now().toString(36)}`
-      const recorded = window.TyperoProgress.record({
-        id,
-        wpm: stats.wpm,
-        accuracy: stats.accuracy,
-        ms: Math.round(elapsedMs),
-        mode: testType,
-      })
-      if (eng.telemetry) {
-        window.TyperoAnalytics.finish(eng.telemetry, recorded)
+      if (!failure) {
+        const recorded = window.TyperoProgress.record({
+          id: `monkey-${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
+          wpm: Math.round(stats.wpm),
+          rawWpm: Math.round(stats.rawWpm),
+          accuracy: Math.round(stats.accuracy),
+          ms: Math.round(elapsedMs),
+          chars: stats.chars,
+          mode: testType,
+        })
+        if (eng.telemetry) window.TyperoAnalytics.finish(eng.telemetry, recorded)
       }
 
       setPhase('done')
@@ -392,27 +416,43 @@ export function MonkeyTypePage() {
         testType,
         quoteSource: activeQuote?.source,
         points,
+        failure,
       })
     },
-    [mode, durationSeconds, wordCount, quoteGroup, punctuation, numbers, languageMeta.label, activeQuote],
+    [mode, durationSeconds, wordCount, quoteGroup, punctuation, numbers, languageMeta.label, activeQuote,
+      preferences.minWpm, preferences.minWpmValue, preferences.minAccuracy, preferences.minAccuracyValue],
   )
 
+  useLayoutEffect(() => {
+    const eng = engineRef.current
+    if (eng.phase !== 'typing') return
+    if (dialogOpen) resumeTypingClock.current ??= performance.now()
+    else if (resumeTypingClock.current !== null) {
+      const pausedFor = performance.now() - resumeTypingClock.current
+      eng.startedAt += pausedFor
+      eng.wordStartedAt += pausedFor
+      resumeTypingClock.current = null
+    }
+  }, [dialogOpen])
+
+  const measureLive = preferences.liveWpm || preferences.liveAccuracy || preferences.liveBurst || preferences.paceCaret !== 'off'
   useEffect(() => {
-    if (phase !== 'typing') return
+    if (phase !== 'typing' || dialogOpen || loading) return
     const timer = window.setInterval(() => {
       const eng = engineRef.current
       if (eng.phase !== 'typing') return
       const elapsedMs = performance.now() - eng.startedAt
       const sec = Math.floor(elapsedMs / 1000)
       setElapsedSeconds(sec)
+      if (measureLive) setLiveElapsed(elapsedMs)
 
       if (sec > lastSecondRecordedRef.current) {
         lastSecondRecordedRef.current = sec
         const stats = computeStats(eng, wordsRef.current, mode, Math.max(500, elapsedMs))
         const point: MonkeySamplePoint = {
           second: sec,
-          net: stats.wpm,
-          raw: stats.rawWpm,
+          net: Math.round(stats.wpm),
+          raw: Math.round(stats.rawWpm),
           errors: secondErrorsRef.current,
         }
         eng.points.push(point)
@@ -422,14 +462,18 @@ export function MonkeyTypePage() {
         secondErrorsRef.current = 0
       }
 
-      if (mode === 'time' && durationSeconds > 0 && elapsedMs >= durationSeconds * 1000) {
-        window.clearInterval(timer)
-        completeTest(durationSeconds * 1000, false)
+      if (mode === 'time' && durationSeconds > 0) {
+        const remaining = durationSeconds * 1000 - elapsedMs
+        if (remaining <= 0) completeTest(durationSeconds * 1000, false)
+        else if (!playedWarning.current && preferences.timeWarning !== 'off' && remaining <= parseInt(preferences.timeWarning) * 1000) {
+          playedWarning.current = true
+          playTypeSound('warning', preferences.soundVolume)
+        }
       }
     }, 100)
 
     return () => window.clearInterval(timer)
-  }, [phase, mode, durationSeconds, completeTest])
+  }, [phase, mode, durationSeconds, completeTest, dialogOpen, loading, measureLive, preferences.timeWarning, preferences.soundVolume])
 
   const appendTimeWordsIfNeeded = useCallback(
     (nextIndex: number) => {
@@ -444,11 +488,11 @@ export function MonkeyTypePage() {
         numbers,
         previousLastWord: wordsRef.current[wordsRef.current.length - 1],
       })
-      const merged = [...wordsRef.current, ...extra]
+      const merged = [...wordsRef.current, ...prepareWords(extra, britishEnglish, lazyMode)]
       wordsRef.current = merged
       setWords(merged)
     },
-    [mode, punctuation, numbers],
+    [mode, punctuation, numbers, britishEnglish, lazyMode],
   )
 
   const syncEngineToReact = useCallback((eng: EngineState) => {
@@ -458,14 +502,21 @@ export function MonkeyTypePage() {
   }, [])
 
   const applyPrintableKey = useCallback(
-    (char: string) => {
+    (input: string) => {
       const eng = engineRef.current
       if (eng.phase === 'done' || loading || loadError) return
+      const char = preferences.lazyMode ? stripAccents(input) : input
+      if (!char) return
+      if (char === ' ' && !eng.currentInput && (!preferences.strictSpace || mode === 'zen')) return
 
+      const now = performance.now()
       if (eng.phase === 'idle') {
+        if (mode === 'time' && preferences.timeWarning !== 'off' && preferences.soundVolume > 0) unlockTypeAudio()
+        window.TyperoProgress.start?.('type')
         eng.phase = 'typing'
-        eng.startedAt = performance.now()
-        eng.telemetry = window.TyperoAnalytics ? window.TyperoAnalytics.session() : null
+        eng.startedAt = now
+        eng.wordStartedAt = now
+        eng.telemetry = window.TyperoAnalytics.session()
         eng.points = []
         lastSecondRecordedRef.current = 0
         setPhase('typing')
@@ -474,24 +525,35 @@ export function MonkeyTypePage() {
       setFocused(true)
       setFocusFaded(true)
       setTabPrimed(false)
-
-      const now = performance.now() - eng.startedAt
-      if (char === ' ') {
-        if (eng.currentInput.length === 0) return
-
-        const currentTarget = wordsRef.current[eng.wordIndex] ?? ''
-        const spaceCorrect = mode === 'zen' || eng.currentInput === currentTarget
-        eng.keystrokes += 1
-        if (!spaceCorrect) {
-          eng.errorKeystrokes += 1
-          secondErrorsRef.current += 1
+      const word = wordsRef.current[eng.wordIndex] ?? ''
+      const recordKey = (expected: string, correct: boolean, context?: string) => {
+        eng.keystrokes++
+        if (!correct) {
+          eng.errorKeystrokes++
+          secondErrorsRef.current++
         }
-        if (eng.telemetry) {
-          window.TyperoAnalytics.press(eng.telemetry, ' ', spaceCorrect, now)
-        }
+        if (eng.telemetry) window.TyperoAnalytics.press(eng.telemetry, expected || char, correct, now - eng.startedAt, context)
+        const sound = correct || preferences.soundOnError === 'off' ? preferences.soundOnClick : preferences.soundOnError
+        playTypeSound(sound, preferences.soundVolume)
+      }
 
+      if (char === ' ' && eng.currentInput.length > 0) {
+        const correct = mode === 'zen' || eng.currentInput === word
+        recordKey(' ', correct)
+        if (!correct && preferences.difficulty !== 'normal') {
+          completeTest(undefined, true, preferences.difficulty === 'expert'
+            ? 'Expert mode ended on an incorrect word.' : 'Master mode ended on the first mistake.')
+          return
+        }
+        if (!correct && preferences.stopOnError !== 'off') {
+          setBlockedChar(' ')
+          return
+        }
+        setBlockedChar('')
+        eng.lastBurst = eng.currentInput.length * 12000 / Math.max(350, now - eng.wordStartedAt)
+        eng.wordStartedAt = now
         eng.wordInputs[eng.wordIndex] = eng.currentInput
-        eng.wordIndex += 1
+        eng.wordIndex++
         eng.currentInput = ''
 
         if (mode === 'zen') {
@@ -502,59 +564,57 @@ export function MonkeyTypePage() {
           syncEngineToReact(eng)
           completeTest(undefined, true)
           return
-        } else {
-          appendTimeWordsIfNeeded(eng.wordIndex)
-        }
+        } else appendTimeWordsIfNeeded(eng.wordIndex)
 
         syncEngineToReact(eng)
         return
       }
 
-      const targetWord = wordsRef.current[eng.wordIndex] ?? ''
-      if (mode !== 'zen' && eng.currentInput.length >= targetWord.length + 12) return
-
-      const pos = eng.currentInput.length
-      const expectedChar = mode === 'zen' ? char : (targetWord[pos] ?? '')
-      const isCorrect = mode === 'zen' || (expectedChar.length > 0 && char === expectedChar)
-
-      eng.keystrokes += 1
-      if (!isCorrect) {
-        eng.errorKeystrokes += 1
-        secondErrorsRef.current += 1
+      if (mode !== 'zen' && eng.currentInput.length >= word.length + 12) return
+      const position = eng.currentInput.length
+      const expected = mode === 'zen' ? char : (word[position] ?? '')
+      const correct = char === expected
+      recordKey(expected, correct, position > 0 && expected ? word[position - 1] + expected : undefined)
+      if (!correct && preferences.difficulty === 'master') {
+        eng.currentInput += char
+        completeTest(undefined, true, 'Master mode ended on the first mistake.')
+        return
       }
-      if (eng.telemetry) {
-        const bigram = pos > 0 && expectedChar ? `${targetWord[pos - 1] ?? ''}${expectedChar}` : undefined
-        window.TyperoAnalytics.press(eng.telemetry, expectedChar || char, isCorrect, now, bigram)
+      if (!correct && preferences.stopOnError === 'letter') {
+        setBlockedChar(char)
+        return
       }
 
-      window.TyperoKeySound?.(isCorrect)
-
-      const nextInput = eng.currentInput + char
-      eng.currentInput = nextInput
+      setBlockedChar('')
+      if (!eng.currentInput) eng.wordStartedAt = now
+      eng.currentInput += char
       if (mode === 'zen') {
-        const updatedWords = [...wordsRef.current]
-        updatedWords[eng.wordIndex] = nextInput
-        wordsRef.current = updatedWords
-        setWords(updatedWords)
+        const updated = [...wordsRef.current]
+        updated[eng.wordIndex] = eng.currentInput
+        wordsRef.current = updated
+        setWords(updated)
       }
-
       syncEngineToReact(eng)
 
-      if (
-        (mode === 'words' || mode === 'quote' || mode === 'custom') &&
-        eng.wordIndex === wordsRef.current.length - 1 &&
-        nextInput === targetWord
-      ) {
-        completeTest(undefined, true)
+      const correctWord = eng.currentInput === word
+      const quickEnd = mode === 'words' && preferences.quickEnd &&
+        (correctWord || preferences.stopOnError === 'off' && eng.currentInput.length === word.length)
+      if (eng.wordIndex === wordsRef.current.length - 1 && (quickEnd || correctWord && (mode === 'quote' || mode === 'custom'))) {
+        completeTest(undefined, true, !correctWord && preferences.difficulty === 'expert'
+          ? 'Expert mode ended on an incorrect word.' : undefined)
       }
     },
-    [loading, loadError, mode, syncEngineToReact, appendTimeWordsIfNeeded, completeTest],
+    [loading, loadError, mode, preferences, syncEngineToReact, appendTimeWordsIfNeeded, completeTest],
   )
 
   const applyBackspace = useCallback(
     (wordErase: boolean) => {
       const eng = engineRef.current
-      if (eng.phase === 'done' || loading) return
+      if (eng.phase === 'done' || loading || preferences.confidenceMode === 'max') return
+      if (blockedChar) {
+        setBlockedChar('')
+        if (blockedChar !== ' ') return
+      }
 
       setFocused(true)
       if (eng.phase === 'typing') setFocusFaded(true)
@@ -571,11 +631,11 @@ export function MonkeyTypePage() {
         return
       }
 
-      if (eng.wordIndex > 0) {
+      if (eng.wordIndex > 0 && preferences.confidenceMode !== 'on') {
         const prevIdx = eng.wordIndex - 1
         const prevTyped = eng.wordInputs[prevIdx] ?? ''
         const prevTarget = wordsRef.current[prevIdx] ?? ''
-        if (mode === 'zen' || prevTyped !== prevTarget) {
+        if (mode === 'zen' || preferences.freedomMode || prevTyped !== prevTarget) {
           eng.wordIndex = prevIdx
           eng.currentInput = wordErase ? '' : prevTyped
           eng.wordInputs = eng.wordInputs.slice(0, prevIdx)
@@ -589,7 +649,7 @@ export function MonkeyTypePage() {
         }
       }
     },
-    [loading, mode, syncEngineToReact],
+    [loading, mode, syncEngineToReact, blockedChar, preferences.confidenceMode, preferences.freedomMode],
   )
 
   const handleRepeatTest = useCallback(() => {
@@ -598,7 +658,7 @@ export function MonkeyTypePage() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (dialogOpen || event.defaultPrevented || event.isComposing) return
+      if (dialogOpen || event.defaultPrevented || event.isComposing || document.querySelector('[data-typero-overlay][data-open], dialog[open]')) return
       const activeEl = document.activeElement as HTMLElement | null
       const targetEl = event.target as HTMLElement | null
       const isEditable = (el: HTMLElement | null) =>
@@ -608,18 +668,19 @@ export function MonkeyTypePage() {
       }
 
       const norm = normalizeKeyId(event.key)
+      setCapsLock(event.getModifierState('CapsLock'))
       setPressedKey(norm.id === 'shift' && event.code === 'ShiftRight' ? 'shiftright' : norm.id)
       if (keyFlashTimerRef.current !== null) window.clearTimeout(keyFlashTimerRef.current)
       keyFlashTimerRef.current = window.setTimeout(() => setPressedKey(null), 140)
 
       const inTypingSurface = activeEl === document.body || Boolean(activeEl && viewportRef.current?.contains(activeEl))
       const chord = restartChord(event)
-      const usesSequence = restartShortcut === 'Tab + Enter'
+      const usesSequence = restart === 'Tab + Enter'
       const completesSequence = usesSequence && tabPrimed && event.key === 'Enter' &&
         !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat
       const resultTab = usesSequence && chord === 'Tab' && engineRef.current.phase === 'done' && activeEl === document.body
 
-      if ((inTypingSurface && (completesSequence || chord === restartShortcut)) || resultTab) {
+      if ((inTypingSurface && (completesSequence || restart && chord === restart)) || resultTab) {
         event.preventDefault()
         void buildFreshTest()
         return
@@ -635,6 +696,13 @@ export function MonkeyTypePage() {
       }
 
       if (tabPrimed) setTabPrimed(false)
+
+      if (isCommandPaletteShortcut(chord) || chord === 'Esc' && restart !== 'Esc') {
+        event.preventDefault()
+        setFocusFaded(false)
+        setPaletteOpen(true)
+        return
+      }
 
       if (event.key === 'Enter') {
         if ((event.shiftKey && (mode === 'zen' || (mode === 'time' && durationSeconds === 0))) && engineRef.current.phase === 'typing') {
@@ -670,7 +738,7 @@ export function MonkeyTypePage() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [dialogOpen, restartShortcut, tabPrimed, mode, durationSeconds, buildFreshTest, clearRunTimers, completeTest, applyBackspace, applyPrintableKey])
+  }, [dialogOpen, restart, tabPrimed, mode, durationSeconds, buildFreshTest, clearRunTimers, completeTest, applyBackspace, applyPrintableKey])
 
   useEffect(() => {
     if (!focusFaded) return
@@ -686,46 +754,38 @@ export function MonkeyTypePage() {
   const measureCaretAndScroll = useCallback(() => {
     const container = wordsContainerRef.current
     if (!container || phase === 'done') return
-    const wordEl = container.querySelector<HTMLElement>(`[data-word="${wordIndex}"]`)
-    if (!wordEl) return
-
+    const position = glyphPosition(container, wordIndex, currentInput.length, fontSize)
+    if (!position) return
     const lineHeight = parseFloat(getComputedStyle(container).lineHeight) || LINE_HEIGHT_PX
-    const row = Math.round(wordEl.offsetTop / lineHeight)
-    const nextScroll = Math.max(0, (row - 1) * lineHeight)
+    const row = Math.round(position.rowY / lineHeight)
+    const tapeTarget = effectiveTape === 'word' ? position.wordX : position.x
+    const viewportWidth = container.parentElement?.clientWidth ?? 0
+    const anchorRatio = readAheadActive ? 0.36 : preferences.tapeMargin / 100
+    const nextScroll = effectiveTape !== 'off'
+      ? Math.max(0, tapeTarget - viewportWidth * anchorRatio)
+      : showAllLines ? 0 : Math.max(0, (row - 1) * lineHeight)
     setScrollOffset(prev => (prev === nextScroll ? prev : nextScroll))
+    setCaretPos(position)
 
-    const containerRect = container.getBoundingClientRect()
-    const targetWord = wordsRef.current[wordIndex] ?? ''
-    const typedLen = currentInput.length
-    const charEls = wordEl.querySelectorAll<HTMLElement>('[data-char]')
-
-    let x = 0
-    let y = 0
-    let height = CARET_DEFAULT_HEIGHT
-
-    if (charEls.length === 0) {
-      const wordRect = wordEl.getBoundingClientRect()
-      x = wordRect.left - containerRect.left
-      height = Math.min(wordRect.height, preferences.fontSize * 1.2)
-      y = wordRect.top - containerRect.top + (wordRect.height - height) / 2
-    } else if (typedLen < targetWord.length && charEls[typedLen]) {
-      const charRect = charEls[typedLen].getBoundingClientRect()
-      x = charRect.left - containerRect.left
-      y = charRect.top - containerRect.top
-      height = charRect.height
+    if (readAheadActive) {
+      const lastMaskedIdx = Math.min(wordsRef.current.length - 1, wordIndex + readAheadLead - 1)
+      const firstMasked = container.querySelector<HTMLElement>(`[data-word="${wordIndex}"]`)
+      const lastMasked = container.querySelector<HTMLElement>(`[data-word="${lastMaskedIdx}"]`)
+      if (firstMasked && lastMasked) {
+        const left = Math.max(-4, firstMasked.offsetLeft - 6)
+        const right = lastMasked.offsetLeft + lastMasked.offsetWidth + 6
+        setMaskRect({ left, width: Math.max(24, right - left) })
+      } else {
+        setMaskRect(null)
+      }
     } else {
-      const lastCharRect = charEls[charEls.length - 1].getBoundingClientRect()
-      x = lastCharRect.right - containerRect.left
-      y = lastCharRect.top - containerRect.top
-      height = lastCharRect.height
+      setMaskRect(prev => (prev === null ? null : null))
     }
-
-    setCaretPos({ x, y, height })
-  }, [wordIndex, currentInput, phase, preferences.fontSize])
+  }, [wordIndex, currentInput, phase, fontSize, effectiveTape, readAheadActive, readAheadLead, showAllLines, preferences.tapeMargin, preferences.hideExtraLetters])
 
   useLayoutEffect(() => {
     measureCaretAndScroll()
-  }, [measureCaretAndScroll, words, scrollOffset])
+  }, [measureCaretAndScroll, words])
 
   useEffect(() => {
     let cancelled = false
@@ -743,12 +803,36 @@ export function MonkeyTypePage() {
     }
   }, [measureCaretAndScroll])
 
+  const paceWpm = useMemo(() => {
+    if (preferences.paceCaret === 'off' || mode === 'zen') return 0
+    if (preferences.paceCaret === 'custom') return preferences.paceWpm
+    const runs = window.TyperoProgress.read<{ runs: Run[] }>('typero.telemetry.v1', {runs: []}).runs ?? []
+    const speeds = runs.filter(run => run.id.startsWith('monkey-') && Number.isFinite(run.wpm)).map(run => run.wpm)
+    if (!speeds.length) return 0
+    return preferences.paceCaret === 'pb' ? Math.max(...speeds) : speeds.reduce((sum, speed) => sum + speed, 0) / speeds.length
+  }, [preferences.paceCaret, preferences.paceWpm, mode, completedResult])
+
+  useLayoutEffect(() => {
+    const container = wordsContainerRef.current
+    if (!container || !paceWpm || phase !== 'typing' || !words.length) {
+      setPacePos(null)
+      return
+    }
+    let character = Math.floor(liveElapsed * paceWpm / 12000)
+    let word = 0
+    while (word + 1 < words.length && character > words[word].length) {
+      character -= words[word].length + 1
+      word++
+    }
+    setPacePos(glyphPosition(container, word, Math.min(character, words[word].length), fontSize))
+  }, [paceWpm, phase, liveElapsed, words, fontSize, tapeMode, preferences.maxLineWidth])
+
   const nextExpectedChar = useMemo(() => {
     if (phase === 'done' || mode === 'zen') return ''
     const target = words[wordIndex] ?? ''
     if (currentInput.length < target.length) return target[currentInput.length]
-    return wordIndex < words.length - 1 ? ' ' : ''
-  }, [phase, mode, words, wordIndex, currentInput])
+    return wordIndex < words.length - 1 || mode === 'words' && !preferences.quickEnd ? ' ' : ''
+  }, [phase, mode, words, wordIndex, currentInput, preferences.quickEnd])
 
   const liveCounter = useMemo(() => {
     if (phase !== 'typing') return ''
@@ -763,6 +847,15 @@ export function MonkeyTypePage() {
 
   const isCustomTimePreset = !TIME_PRESETS.includes(durationSeconds as (typeof TIME_PRESETS)[number])
   const isCustomWordPreset = !WORD_PRESETS.includes(wordCount as (typeof WORD_PRESETS)[number])
+  const hasLiveMetrics = preferences.liveWpm || preferences.liveAccuracy || preferences.liveBurst
+  const live = phase === 'typing' && hasLiveMetrics ? computeStats(engineRef.current, words, mode, liveElapsed) : null
+  const formatMetric = (value: number) => preferences.decimalPlaces ? value.toFixed(2) : String(Math.round(value))
+  const burstElapsed = liveElapsed - (engineRef.current.wordStartedAt - engineRef.current.startedAt)
+  const burst = currentInput.length
+    ? currentInput.length * 12000 / Math.max(350, burstElapsed)
+    : engineRef.current.lastBurst
+  const showFocusWarning = !focused && preferences.outOfFocusWarning
+  const smoothCaretMs = { off: 0, fast: 45, medium: 85, slow: 145 }[preferences.smoothCaret]
 
   return (
     <section
@@ -787,7 +880,7 @@ export function MonkeyTypePage() {
                   className="monkey-pill"
                   aria-pressed={punctuation}
                   onClick={e => {
-                    setPunctuation(v => !v)
+                    patchPreferences({punctuation: !punctuation})
                     if (e.detail > 0) viewportRef.current?.focus({ preventScroll: true })
                   }}
                 >
@@ -798,7 +891,7 @@ export function MonkeyTypePage() {
                   className="monkey-pill"
                   aria-pressed={numbers}
                   onClick={e => {
-                    setNumbers(v => !v)
+                    patchPreferences({numbers: !numbers})
                     if (e.detail > 0) viewportRef.current?.focus({ preventScroll: true })
                   }}
                 >
@@ -816,7 +909,7 @@ export function MonkeyTypePage() {
             value={mode}
             aria-label="Typing mode"
             highlightClassName="glass-lens-color"
-            onValueChange={nextMode => setMode(nextMode as MonkeyMode)}
+            onValueChange={nextMode => patchPreferences({mode: nextMode as MonkeyMode})}
           />
 
           <span className="monkey-divider" aria-hidden="true" />
@@ -831,7 +924,7 @@ export function MonkeyTypePage() {
                     className="monkey-pill"
                     aria-pressed={durationSeconds === preset}
                     onClick={e => {
-                      setDurationSeconds(preset)
+                      patchPreferences({duration: preset})
                       if (e.detail > 0) viewportRef.current?.focus({ preventScroll: true })
                     }}
                   >
@@ -869,7 +962,7 @@ export function MonkeyTypePage() {
                     className="monkey-pill"
                     aria-pressed={wordCount === preset}
                     onClick={e => {
-                      setWordCount(preset)
+                      patchPreferences({wordCount: preset})
                       if (e.detail > 0) viewportRef.current?.focus({ preventScroll: true })
                     }}
                   >
@@ -906,7 +999,7 @@ export function MonkeyTypePage() {
                   className="monkey-pill"
                   aria-pressed={quoteGroup === group}
                   onClick={e => {
-                    setQuoteGroup(group)
+                    patchPreferences({quoteGroup: group})
                     if (e.detail > 0) viewportRef.current?.focus({ preventScroll: true })
                   }}
                 >
@@ -943,9 +1036,14 @@ export function MonkeyTypePage() {
         <div className="monkey-stage">
           <div className="monkey-subbar">
             <div className="monkey-counter-slot">
-              <span className={`monkey-live-counter${phase === 'typing' ? ' is-visible' : ''}`} aria-live="off">
+              {preferences.liveProgress && <span className={`monkey-live-counter${phase === 'typing' ? ' is-visible' : ''}`} aria-live="off">
                 {liveCounter || '0'}
-              </span>
+              </span>}
+              {live && <div className="monkey-live-metrics" aria-live="off">
+                {preferences.liveWpm && <span>{formatMetric(live.wpm)} WPM</span>}
+                {preferences.liveAccuracy && <span>{formatMetric(live.accuracy)}%</span>}
+                {preferences.liveBurst && <span>{formatMetric(burst)} burst</span>}
+              </div>}
             </div>
 
             <button
@@ -964,7 +1062,7 @@ export function MonkeyTypePage() {
                 className="monkey-pill monkey-keyboard-toggle"
                 aria-pressed={showKeyboard}
                 onClick={e => {
-                  setShowKeyboard(v => !v)
+                  patchPreferences({keymapMode: showKeyboard ? 'off' : 'next'})
                   if (e.detail > 0) viewportRef.current?.focus({ preventScroll: true })
                 }}
               >
@@ -973,6 +1071,50 @@ export function MonkeyTypePage() {
               </button>
             </div>
           </div>
+
+          {readAhead && (
+            <div className="monkey-readahead-bar" role="region" aria-label="Read Ahead status">
+              <span className="monkey-readahead-badge font-mono-tabular">
+                READ AHEAD · Lead: {readAheadLead}
+              </span>
+              <div className="monkey-readahead-actions">
+                <button
+                  type="button"
+                  className="monkey-pill"
+                  aria-label="Decrease read ahead lead"
+                  disabled={readAheadLead <= 1}
+                  onClick={e => {
+                    patchPreferences({ readAheadLead: Math.max(1, readAheadLead - 1) })
+                    if (e.detail > 0) viewportRef.current?.focus({ preventScroll: true })
+                  }}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  className="monkey-pill"
+                  aria-label="Increase read ahead lead"
+                  disabled={readAheadLead >= 5}
+                  onClick={e => {
+                    patchPreferences({ readAheadLead: Math.min(5, readAheadLead + 1) })
+                    if (e.detail > 0) viewportRef.current?.focus({ preventScroll: true })
+                  }}
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  className="monkey-pill"
+                  onClick={e => {
+                    patchPreferences({ readAhead: false })
+                    if (e.detail > 0) viewportRef.current?.focus({ preventScroll: true })
+                  }}
+                >
+                  Off
+                </button>
+              </div>
+            </div>
+          )}
 
           {loadError ? (
             <div className="monkey-error-box" role="alert">
@@ -984,39 +1126,65 @@ export function MonkeyTypePage() {
           ) : (
             <div
               ref={viewportRef}
-              className={`monkey-viewport-wrap${!focused ? ' is-unfocused' : ''}${loading ? ' is-loading' : ''}`}
+              className={`monkey-viewport-wrap${showFocusWarning ? ' is-unfocused' : ''}${loading ? ' is-loading' : ''}`}
               tabIndex={0}
               role="region"
-              aria-label={`Word stream. Start typing to begin. Press ${restartShortcut} to restart.`}
-              style={{ '--monkey-word-size': `${preferences.fontSize}px`, '--monkey-line-height': `${Math.round(preferences.fontSize * 5 / 3)}px` } as CSSProperties}
-              onClick={() => setFocused(true)}
+              aria-label={`Word stream. Start typing to begin.${restart ? ` Press ${restart} to restart.` : ''}`}
+              data-tape={effectiveTape}
+              data-read-ahead={readAheadActive || undefined}
+              data-all-lines={showAllLines && effectiveTape === 'off'}
+              data-highlight={preferences.highlightMode}
+              data-caret={preferences.caretStyle}
+              aria-busy={loading}
+              style={{
+                '--monkey-word-size': `${fontSize}px`,
+                '--monkey-line-height': `${Math.round(fontSize * 5 / 3)}px`,
+                '--monkey-line-width': preferences.maxLineWidth ? `${preferences.maxLineWidth}%` : '100%',
+                '--monkey-caret-speed': `${smoothCaretMs}ms`,
+                '--monkey-line-speed': preferences.smoothLineScroll ? '150ms' : '0ms',
+              } as CSSProperties}
+              onClick={() => viewportRef.current?.focus({preventScroll: true})}
               onFocus={() => setFocused(true)}
             >
+              {loading && <p role="status" className="monkey-loading">Loading word list…</p>}
+              {capsLock && preferences.capsLockWarning && <p role="status" className="monkey-caps-warning">Caps Lock is on</p>}
               <div className="monkey-words-viewport">
                 <div
                   ref={wordsContainerRef}
                   className="monkey-words-inner"
-                  style={{ transform: `translate3d(0, -${scrollOffset}px, 0)` }}
+                  style={{ transform: effectiveTape === 'off' ? `translate3d(0, -${scrollOffset}px, 0)` : `translate3d(-${scrollOffset}px, 0, 0)` }}
                 >
-                  <i
-                    className={`monkey-caret${phase === 'typing' ? ' is-active' : ''}${wordIndex === 0 && currentInput.length === 0 ? ' is-instant' : ''}`}
-                    style={{
-                      transform: `translate3d(${caretPos.x}px, ${caretPos.y}px, 0)`,
-                      height: `${caretPos.height}px`,
-                    }}
-                    aria-hidden="true"
-                  />
+                  {!readAheadActive && (
+                    <i
+                      className={`monkey-caret${phase === 'typing' ? ' is-active' : ''}${wordIndex === 0 && currentInput.length === 0 ? ' is-instant' : ''}`}
+                      style={{
+                        transform: `translate3d(${caretPos.x}px, ${caretPos.y}px, 0)`,
+                        height: `${caretPos.height}px`,
+                        '--caret-glyph-width': `${caretPos.width}px`,
+                      } as CSSProperties}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {readAheadActive && maskRect && (
+                    <div
+                      className="monkey-read-ahead-mask"
+                      aria-hidden="true"
+                      style={{ left: `${maskRect.left}px`, width: `${maskRect.width}px` }}
+                    />
+                  )}
+                  {pacePos && <i className="monkey-pace-caret" aria-hidden="true"
+                    style={{ transform: `translate3d(${pacePos.x}px, ${pacePos.y}px, 0)`, height: pacePos.height }} />}
 
                   {words.map((targetWord, wIdx) => {
                     const isCurrent = wIdx === wordIndex
                     const isPast = wIdx < wordIndex
                     const typed = isCurrent ? currentInput : isPast ? (wordInputs[wIdx] ?? '') : ''
-                    const hasWordError = isPast && typed !== targetWord
+                    const hasWordError = !preferences.blindMode && isPast && typed !== targetWord
 
                     if (mode === 'zen') {
                       const letters = typed.split('')
                       return (
-                        <span key={wIdx} data-word={wIdx} className="monkey-word">
+                        <span key={wIdx} data-word={wIdx} data-active={isCurrent} className="monkey-word">
                           {letters.length === 0 && wIdx === 0 ? (
                             <span className="monkey-zen-placeholder">Start typing freely...</span>
                           ) : (
@@ -1030,21 +1198,34 @@ export function MonkeyTypePage() {
                       )
                     }
 
-                    const extra = typed.length > targetWord.length ? typed.slice(targetWord.length) : ''
+                    const extra = preferences.hideExtraLetters || preferences.blindMode ? '' : typed.slice(targetWord.length)
+                    const rejected = isCurrent && !preferences.blindMode ? blockedChar : ''
+                    const readAheadZone = readAheadActive
+                      ? wIdx < wordIndex
+                        ? 'past'
+                        : wIdx < wordIndex + readAheadLead
+                          ? 'masked'
+                          : 'ahead'
+                      : undefined
                     return (
                       <span
                         key={wIdx}
                         data-word={wIdx}
+                        data-active={isCurrent}
+                        data-next={wIdx === wordIndex + 1}
+                        data-zone={readAheadZone}
                         className={`monkey-word${hasWordError ? ' has-error' : ''}`}
                       >
                         {targetWord.split('').map((expectedChar, cIdx) => {
-                          let stateClass = 'is-untyped'
-                          if (cIdx < typed.length) {
-                            stateClass = typed[cIdx] === expectedChar ? 'is-correct' : 'is-incorrect'
-                          }
+                          const wrong = cIdx < typed.length && typed[cIdx] !== expectedChar && !preferences.blindMode
+                          const pending = rejected !== '' && cIdx === typed.length
+                          const stateClass = wrong || pending ? 'is-incorrect' : cIdx < typed.length ? 'is-correct' : 'is-untyped'
+                          const observed = pending ? rejected : wrong ? typed[cIdx] : ''
+                          const visible = observed === ' ' ? '␣' : observed
                           return (
-                            <span key={cIdx} data-char={cIdx} className={`monkey-char ${stateClass}`}>
-                              {expectedChar}
+                            <span key={cIdx} data-char={cIdx} className={`monkey-char ${stateClass}`}
+                              data-typo={observed && preferences.indicateTypos === 'below' ? visible : undefined}>
+                              {observed && preferences.indicateTypos === 'replace' ? visible : expectedChar}
                             </span>
                           )
                         })}
@@ -1057,13 +1238,16 @@ export function MonkeyTypePage() {
                             {extraChar}
                           </span>
                         ))}
+                        {rejected && !preferences.hideExtraLetters && typed.length >= targetWord.length && <span className="monkey-blocked" aria-hidden="true">
+                          {rejected === ' ' ? '␣' : rejected}
+                        </span>}
                       </span>
                     )
                   })}
                 </div>
               </div>
 
-              {!focused && (
+              {showFocusWarning && (
                 <div className="monkey-focus-overlay">
                   <span>Click here or press any key to focus</span>
                 </div>
@@ -1071,13 +1255,16 @@ export function MonkeyTypePage() {
             </div>
           )}
 
-          {showKeyboard && <MonkeyKeyboard nextChar={nextExpectedChar} pressedKey={pressedKey} size={preferences.keyboardSize} />}
+          {showKeyboard && <MonkeyKeyboard
+            nextChar={preferences.keymapMode === 'next' ? nextExpectedChar : ''}
+            pressedKey={['react', 'next'].includes(preferences.keymapMode) ? pressedKey : null}
+            size={preferences.keyboardSize} legend={preferences.keymapLegend} />}
 
           <div className="monkey-bottom-bar">
             <button
               type="button"
               className={`monkey-restart-btn${tabPrimed ? ' is-primed' : ''}`}
-              aria-label={`Restart test (${restartShortcut})`}
+              aria-label={restart ? `Restart test (${restart})` : 'Restart test'}
               onClick={() => {
                 void buildFreshTest()
                 viewportRef.current?.focus({ preventScroll: true })
@@ -1085,19 +1272,22 @@ export function MonkeyTypePage() {
             >
               <RestartIcon />
               <span>
-                <kbd>{restartShortcut}</kbd> to restart
+                {restart ? <><kbd>{restart}</kbd> to restart</> : 'Restart'}
               </span>
             </button>
             <button type="button" className="monkey-restart-btn" aria-label="Typing settings" aria-haspopup="dialog"
               onClick={() => setSettingsOpen(true)}>
               <ToolsIcon />
             </button>
+            <button type="button" className="monkey-restart-btn monkey-palette-trigger" aria-label="Command palette"
+              onClick={() => setPaletteOpen(true)}><kbd>{paletteShortcut}</kbd> Commands</button>
           </div>
         </div>
       ) : (
         completedResult && (
           <MonkeyResults
             result={completedResult}
+            decimals={preferences.decimalPlaces}
             onNextTest={() => void buildFreshTest()}
             onRepeatTest={handleRepeatTest}
           />
@@ -1107,15 +1297,21 @@ export function MonkeyTypePage() {
       <TypingSettings open={settingsOpen} setOpen={next => {
         setSettingsOpen(next)
         if (!next) setFocused(true)
-      }} value={preferences} onChange={setPreferences} />
+      }} value={preferences} onChange={setPreferences} focusAfter={focusAfterDialog} />
+
+      <TypeCommandPalette open={paletteOpen} setOpen={next => {
+        setPaletteOpen(next)
+        if (!next) setFocused(true)
+      }} value={preferences} onChange={setPreferences} focusAfter={focusAfterDialog}
+        restartTest={() => void buildFreshTest()} openSettings={() => setSettingsOpen(true)}
+        editText={() => setCustomModalOpen(true)} />
 
       <LanguagePickerDialog
         open={langModalOpen}
         onOpenChange={setLangModalOpen}
         selectedId={languageId}
         onSelect={nextId => {
-          setLanguageId(nextId)
-          if (mode === 'quote' || mode === 'custom' || mode === 'zen') setMode('words')
+          patchPreferences({language: nextId, mode: mode === 'time' ? 'time' : 'words'})
           setFocused(true)
         }}
       />
@@ -1129,8 +1325,7 @@ export function MonkeyTypePage() {
         min={0}
         max={3600}
         onApply={val => {
-          setDurationSeconds(val)
-          setMode('time')
+          patchPreferences({duration: val, mode: 'time'})
           setFocused(true)
         }}
       />
@@ -1144,8 +1339,7 @@ export function MonkeyTypePage() {
         min={1}
         max={1000}
         onApply={val => {
-          setWordCount(val)
-          setMode('words')
+          patchPreferences({wordCount: val, mode: 'words'})
           setFocused(true)
         }}
       />
@@ -1155,8 +1349,7 @@ export function MonkeyTypePage() {
         onOpenChange={setCustomModalOpen}
         initialText={customText}
         onApply={nextText => {
-          setCustomText(nextText)
-          setMode('custom')
+          patchPreferences({customText: nextText, mode: 'custom'})
           setFocused(true)
         }}
       />

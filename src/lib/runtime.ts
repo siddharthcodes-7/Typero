@@ -8,9 +8,19 @@ import race from '../../files/race-vs.js?url'
 import three from 'three/build/three.min.js?url'
 import gsap from 'gsap/dist/gsap.min.js?url'
 
-export type Route = 'type' | 'practice' | 'learn' | 'race' | 'progress' | 'welcome'
+export type Route = 'type' | 'practice' | 'learn' | 'ngram' | 'race' | 'progress' | 'profile' | 'welcome'
 export type Stats = { peak: number; streak: number; wins: number; bestStreak: number }
-export type Result = { id: string; wpm: number; accuracy: number; ms: number; time?: number; consistency?: number; mode?: string }
+export type Result = {
+  id: string
+  wpm: number
+  accuracy: number
+  ms: number
+  rawWpm?: number
+  chars?: { correct: number; incorrect: number; extra: number; missed: number }
+  time?: number
+  consistency?: number
+  mode?: string
+}
 export type TyperoTelemetryRun = {
   keys: Record<string, { attempts: number; missed: number; latency: number; samples: number }>
   grams: Record<string, number>
@@ -29,6 +39,7 @@ declare global {
     TyperoProgress: {
       read: <T>(key: string, fallback: T) => T
       write: (key: string, value: unknown) => void
+      start?: (mode?: string) => void
       record: (result: Result) => Result
       getStats: () => Stats
       registry: Reward[]
@@ -87,20 +98,24 @@ export async function pageRuntime(route: Route) {
   } else if (route === 'race') {
     await script(snippets)
     await script(race)
+  } else if (route === 'profile') {
+    await script(curriculum)
   }
 }
 
 export function getRoute(): Route {
   if (location.pathname === '/practice') return 'practice'
+  if (location.pathname === '/learn/ngram') return 'ngram'
   if (location.pathname === '/learn' || location.pathname.endsWith('/hand-gesture.html')) return 'learn'
   if (location.pathname === '/race' || location.pathname.endsWith('/race-vs.html')) return 'race'
+  if (location.pathname === '/profile') return 'profile'
   if (location.pathname === '/welcome' || location.pathname.endsWith('/welcome.html')) return 'welcome'
   if (location.pathname === '/progress' || location.hash === '#typero-analytics') return 'progress'
   if (new URLSearchParams(location.search).get('mode') === 'weak-keys') return 'practice'
   return 'type'
 }
 
-export const hrefs: Record<Route, string> = { type: '/', practice: '/practice', learn: '/learn', race: '/race', progress: '/progress', welcome: '/welcome' }
+export const hrefs: Record<Route, string> = { type: '/', practice: '/practice', learn: '/learn', ngram: '/learn/ngram', race: '/race', progress: '/progress', profile: '/profile', welcome: '/welcome' }
 export const readName = () => {
   try { return (localStorage.getItem('typero.username') ?? '').trim().replace(/^@+/, '') } catch { return '' }
 }
@@ -125,6 +140,7 @@ export function welcomeDestination() {
   }
   if (next === 'learn' || next === 'hand-gesture.html') return '/learn' + (params.get('practice') === 'free' ? '?practice=free' : '')
   if (next === 'progress' || params.get('view') === 'progress') return '/progress'
+  if (next === 'profile') return '/profile'
   if (next === 'practice' || params.get('mode') === 'weak-keys') return '/practice' + (params.get('mode') === 'weak-keys' ? '?mode=weak-keys' : '')
   return '/'
 }

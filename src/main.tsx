@@ -21,6 +21,6 @@ if (redirect) {
 } else {
   document.body.dataset.route = route
   document.body.classList.toggle('race-page', route === 'race')
-  document.title = ({ type: 'Type', practice: 'Type Practice', learn: 'Hand Gesture Course', race: 'Race VS', progress: 'Progress', welcome: 'Welcome' })[route] + ' · Typero'
+  document.title = ({ type: 'Type', practice: 'Type Practice', learn: 'Hand Gesture Course', ngram: 'Ngram Type', race: 'Race VS', progress: 'Progress', profile: 'Profile', welcome: 'Welcome' })[route] + ' · Typero'
   createRoot(root).render(<App route={route} />)
 }

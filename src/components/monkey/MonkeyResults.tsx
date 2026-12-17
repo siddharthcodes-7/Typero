@@ -19,19 +19,23 @@ export interface MonkeyCompletedResult {
   testType: string
   quoteSource?: string
   points: MonkeySamplePoint[]
+  failure?: string
 }
 
 export function MonkeyResults({
   result,
+  decimals = false,
   onNextTest,
   onRepeatTest,
 }: {
   result: MonkeyCompletedResult
+  decimals?: boolean
   onNextTest: () => void
   onRepeatTest: () => void
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
+  const display = (value: number) => decimals ? value.toFixed(2) : Math.round(value).toString()
 
   const points = useMemo(() => {
     if (result.points.length >= 2) return result.points
@@ -75,8 +79,8 @@ export function MonkeyResults({
 
   async function copySummary() {
     const summary = [
-      `Typero — ${result.wpm} WPM | ${result.accuracy}% accuracy`,
-      `Raw: ${result.rawWpm} WPM | Consistency: ${result.consistency}%`,
+      `Typero — ${display(result.wpm)} WPM | ${display(result.accuracy)}% accuracy`,
+      `Raw: ${display(result.rawWpm)} WPM | Consistency: ${display(result.consistency)}%`,
       `Characters: ${result.chars.correct}/${result.chars.incorrect}/${result.chars.extra}/${result.chars.missed}`,
       `Test: ${result.testType}${result.quoteSource ? ` (${result.quoteSource})` : ''}`,
     ].join('\n')
@@ -93,27 +97,28 @@ export function MonkeyResults({
 
   return (
     <section className="monkey-results" aria-label="Test results">
+      {result.failure && <p className="monkey-error-box" role="status">Test failed. {result.failure}</p>}
       <div className="monkey-results-grid">
         <BentoPanel className="monkey-hero-stat">
           <div className="monkey-stat-pair">
             <div>
               <span className="monkey-stat-label">wpm</span>
-              <div className="monkey-wpm-giant">{result.wpm}</div>
+              <div className="monkey-wpm-giant">{display(result.wpm)}</div>
             </div>
             <div>
               <span className="monkey-stat-label">acc</span>
-              <div className="monkey-acc-giant">{result.accuracy}%</div>
+              <div className="monkey-acc-giant">{display(result.accuracy)}%</div>
             </div>
           </div>
 
           <dl className="monkey-substats">
             <div>
               <dt>raw</dt>
-              <dd>{result.rawWpm}</dd>
+              <dd>{display(result.rawWpm)}</dd>
             </div>
             <div>
               <dt>consistency</dt>
-              <dd>{result.consistency}%</dd>
+              <dd>{display(result.consistency)}%</dd>
             </div>
             <div>
               <dt>characters</dt>
@@ -145,7 +150,7 @@ export function MonkeyResults({
           <div className="monkey-chart-head">
             <span className="monkey-stat-label">wpm / raw / errors</span>
             <output className="monkey-chart-readout">
-              {inspected.second}s · {inspected.net} wpm · {inspected.raw} raw · {inspected.errors} err
+              {inspected.second}s · {display(inspected.net)} wpm · {display(inspected.raw)} raw · {inspected.errors} err
             </output>
           </div>
           <svg

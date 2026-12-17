@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { GlassModal } from '@/components/layout/GlassModal'
 import { MONKEYTYPE_LANGUAGES } from '@/lib/monkeytypeData'
 
@@ -16,6 +16,7 @@ export function LanguagePickerDialog({
   const [query, setQuery] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const listId = useId()
 
   const filtered = MONKEYTYPE_LANGUAGES.filter(lang => {
     const q = query.trim().toLowerCase()
@@ -26,9 +27,15 @@ export function LanguagePickerDialog({
   useEffect(() => {
     if (!open) return
     setQuery('')
-    setActiveIdx(0)
-    requestAnimationFrame(() => inputRef.current?.focus())
-  }, [open])
+    setActiveIdx(Math.max(0, MONKEYTYPE_LANGUAGES.findIndex(lang => lang.id === selectedId)))
+    const frame = requestAnimationFrame(() => inputRef.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [open, selectedId])
+
+  const activeId = filtered[activeIdx] ? `${listId}-${filtered[activeIdx].id}` : undefined
+  useEffect(() => {
+    if (open && activeId) document.getElementById(activeId)?.scrollIntoView({block: 'nearest'})
+  }, [open, activeId])
 
   function choose(id: string) {
     onSelect(id)
@@ -44,6 +51,11 @@ export function LanguagePickerDialog({
           className="modal-input"
           placeholder="Search language..."
           aria-label="Search language"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={activeId}
           value={query}
           onChange={e => {
             setQuery(e.target.value)
@@ -62,7 +74,7 @@ export function LanguagePickerDialog({
             }
           }}
         />
-        <ul className="monkey-lang-list" role="listbox" aria-label="Available word lists">
+        <ul id={listId} className="monkey-lang-list" role="listbox" aria-label="Available word lists">
           {filtered.length === 0 ? (
             <li className="monkey-lang-empty">No matching word lists.</li>
           ) : (
@@ -70,19 +82,14 @@ export function LanguagePickerDialog({
               const selected = lang.id === selectedId
               const highlighted = idx === activeIdx
               return (
-                <li key={lang.id} role="option" aria-selected={selected}>
-                  <button
-                    type="button"
-                    className={`monkey-lang-item${selected ? ' is-selected' : ''}${highlighted ? ' is-active' : ''}`}
-                    onMouseEnter={() => setActiveIdx(idx)}
-                    onClick={() => choose(lang.id)}
-                  >
+                <li key={lang.id} id={`${listId}-${lang.id}`} role="option" aria-selected={selected}
+                  className={`monkey-lang-item${selected ? ' is-selected' : ''}${highlighted ? ' is-active' : ''}`}
+                  onClick={() => choose(lang.id)}>
                     <span className="monkey-lang-main">
                       <strong>{lang.label}</strong>
                       <small>{lang.subtitle}</small>
                     </span>
                     <span className="monkey-lang-badge">{selected ? 'Active' : lang.wordCountHint}</span>
-                  </button>
                 </li>
               )
             })

@@ -46,7 +46,7 @@
   function finish(run, result) {
     const points = Array.from(run.bins, bin => ({net:number(bin?.net),raw:number(bin?.raw),errors:number(bin?.errors)}));
     const row = { id:result.id, date:Date.now(), keys:run.keys, grams:run.grams, points, ...result, consistency:consistency(points) };
-    store.write(key,{runs:[row,...readRuns().filter(run=>run.id!==row.id)].slice(0,60)});
+    store.write(key,{runs:[row,...readRuns().filter(run=>run.id!==row.id)].slice(0,240)});
     show(row);
     return row;
   }

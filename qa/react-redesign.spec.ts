@@ -61,8 +61,8 @@ test('monkeytype Type mode, official word lists, keymap, results in Obsidian and
   await page.getByRole('button', {name: /Select word list:/}).click()
   const langDialog = page.getByRole('dialog', {name: 'Word List'})
   await expect(langDialog).toBeVisible()
-  await langDialog.getByRole('searchbox', {name: 'Search language'}).fill('10k')
-  await langDialog.getByRole('button', {name: /english 10k/}).click()
+  await langDialog.getByRole('combobox', {name: 'Search language'}).fill('10k')
+  await langDialog.getByRole('option', {name: /english 10k/}).click()
   await expect(langDialog).toBeHidden()
   await expect(page.getByRole('button', {name: /Select word list: english 10k/})).toBeVisible()
   await expect(page.locator('.monkey-word')).toHaveCount(100)
@@ -109,6 +109,8 @@ test('monkeytype Type mode, official word lists, keymap, results in Obsidian and
   await expect(page.locator('.monkey-toolbar-wrap')).toHaveClass(/is-faded/)
   await shot(page, info, '00a_monkey_typing_dark')
 
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', {name: 'Command palette'})).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('.monkey-toolbar-wrap')).not.toHaveClass(/is-faded/)
 
@@ -177,7 +179,10 @@ test('typing practice, real glass, paired themes, and post-run progress', async 
   }))
   await page.goto('/practice')
   await expect(page.getByRole('link', {name:'Typero home'})).toBeVisible()
-  await expect(page.getByRole('heading', {name:'Type Practice'})).toBeVisible()
+  await expect(page.getByRole('heading', {name:'Type Practice'})).toHaveClass(/sr-only/)
+  const editor = (await page.locator('.editor__in').boundingBox())!
+  expect(editor.width).toBeGreaterThan(1050)
+  expect(editor.height).toBeGreaterThan(650)
   await expect(page.locator('#code .cur')).toBeVisible()
   await expect(page.locator('#typeroIntroSplash')).toHaveCount(0)
   expect(introRequests).toEqual([])
@@ -258,20 +263,13 @@ test('course progress and the original WebGL hands in both themes', async ({page
   await page.goto('/hand-gesture.html')
   await expect(page.getByRole('button', {name: /^Start unit 1,/})).toBeVisible()
   await expect(page.getByRole('button', {name: /^Locked/})).toHaveCount(0)
-  await expect(page.locator('.course-features > section')).toHaveCount(2)
+  await expect(page.locator('.course-features > section')).toHaveCount(3)
   await expect(page.getByRole('heading', {name: 'Free Code Practice'})).toHaveCount(0)
   expect(await page.evaluate(() => window.TyperoCurriculum.flatMap(a => a.units).reduce((n, unit) => n + unit.tasks.length, 0))).toBe(435)
   await shot(page, info, '03_learn_course_dark')
 
-  // Key jump picker: filter Top Row -> select E -> check highlighted match, then Shift / Caps -> Caps focused drill
-  await page.getByRole('tab', {name: 'Top Row'}).click()
-  await page.getByRole('button', {name: 'E', exact: true}).click()
-  await expect(page.getByRole('button', {name: /Start E & I/})).toBeVisible()
-  await expect(page.locator('.course-card.is-key-match')).toHaveCount(1)
-  await page.getByRole('tab', {name: 'Shift / Caps'}).click()
-  await page.getByRole('button', {name: 'Caps', exact: true}).click()
-  await expect(page.getByRole('button', {name: /Practice Caps drill/})).toBeVisible()
-  await page.getByRole('button', {name: 'Clear', exact: true}).click()
+  await expect(page.getByRole('heading', {name: 'Hand Gesture Course'})).toHaveClass(/sr-only/)
+  await expect(page.getByText('Jump to a key')).toHaveCount(0)
 
   // Open unit access on fresh profile: switch to last achievement tab & verify every unit is playable
   await page.getByRole('radio', {name: 'Coding Symbols & Developer Syntax'}).click()
@@ -286,6 +284,7 @@ test('course progress and the original WebGL hands in both themes', async ({page
   await expect(page.locator('#hands canvas')).toBeVisible()
   await expect(page.locator('#lesson .current')).toBeVisible()
   await expect(page.locator('#course-task-heading')).toContainText('Unit 5 · Task 1 of 15')
+  await expect(page.locator('.course-task-strip')).toHaveCount(0)
 
   // Verify single-screen fit on 1920x1080 and bold centered typography (36px-52px)
   const layoutStats = await page.evaluate(() => {
@@ -305,7 +304,23 @@ test('course progress and the original WebGL hands in both themes', async ({page
   expect(layoutStats.fontWeight).toBe('700')
   expect(layoutStats.minH).toBeGreaterThanOrEqual(148)
 
+  for (const theme of ['Obsidian', 'Aveno']) {
+    await page.getByRole('radio', {name: theme}).click()
+    await expect(page.locator('html[data-sweep]')).toHaveCount(0)
+    for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+      await page.setViewportSize({width, height})
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBe(height)
+      const hands = (await page.locator('#hands canvas').boundingBox())!
+      const prompt = (await page.locator('.lesson-panel').boundingBox())!
+      expect(hands.y).toBeGreaterThan(0)
+      expect(hands.y + hands.height).toBeLessThanOrEqual(height)
+      expect(prompt.width).toBeGreaterThanOrEqual(1200)
+      if (width === 1366) await shot(page, info, `learn_1366_${theme}`)
+    }
+  }
+
   // Verify wrong key sets .miss micro-shake without leaving active character, then Skip -> does not mark task complete
+  await page.locator('#lesson').focus()
   await page.keyboard.press('~')
   await expect(page.locator('#lesson .current.miss')).toHaveCount(1)
   await shot(page, info, '04b_learn_lesson_light')
@@ -370,10 +385,11 @@ test('Aveno course records skipped tasks, retries and all star ratings independe
   await expect(heading).toContainText('Unit 1 · Task 2 of 15')
   await page.getByRole('button', {name: 'Skip Unit ⏭'}).click()
   await expect(heading).toContainText('Unit 2 · Task 1 of 15')
-  const strip = page.getByRole('group', {name: 'Unit task progress'})
-  await strip.getByRole('button', {name: 'Task 15, Incomplete'}).click()
+  const switcher = page.getByRole('dialog', {name: 'Jump to unit or task'})
+  const lastTask = switcher.getByRole('button', {name: /^#15\s/})
+  await page.getByRole('button', {name: /Unit 2 · Task 1\/15/}).click()
+  await lastTask.click()
   await expect(heading).toContainText('Unit 2 · Task 15 of 15')
-  await expect(strip.getByRole('button', {name: 'Task 15, Incomplete'})).toHaveAttribute('aria-current', 'step')
 
   const taskText = 'TyperoCurriculum[0].units[1].tasks[14].text'
   const task = page.getByRole('dialog', {name: 'Task Complete Analysis'})
@@ -402,7 +418,8 @@ test('Aveno course records skipped tasks, retries and all star ratings independe
   await expect(summary.getByRole('button', {name: 'Task 1, Incomplete', exact: true})).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(heading).toContainText('Unit 3 · Task 1 of 15')
-  await strip.getByRole('button', {name: 'Task 15, Incomplete'}).click()
+  await page.getByRole('button', {name: /Unit 3 · Task 1\/15/}).click()
+  await lastTask.click()
   await page.getByRole('button', {name: 'Skip Task →'}).click()
   await expect(heading).toContainText('Unit 4 · Task 1 of 15')
   expect(await page.evaluate(() => {
@@ -413,7 +430,8 @@ test('Aveno course records skipped tasks, retries and all star ratings independe
   await page.reload()
   await page.getByRole('button', {name: /^Continue unit 2,/}).click()
   await expect(heading).toContainText('Unit 2 · Task 1 of 15')
-  await expect(strip.getByRole('button', {name: 'Task 15, 3 of 3 stars'})).toBeAttached()
+  await page.getByRole('button', {name: /Unit 2 · Task 1\/15/}).click()
+  await expect(lastTask).toContainText('Done')
 })
 
 test('Obsidian course completes a unit by filling the last unfinished task', async ({page}, info) => {
@@ -459,11 +477,12 @@ test('typing settings persist and keep the caret aligned at larger sizes', async
   const settings = page.getByRole('button', {name: 'Typing settings'})
   await settings.click()
   const dialog = page.getByRole('dialog', {name: 'Typing Settings'})
-  await dialog.getByRole('button', {name: 'Esc', exact: true}).click()
+  await dialog.getByRole('radio', {name: 'Esc', exact: true}).click()
   await dialog.getByRole('slider', {name: 'Word font size'}).press('End')
   await dialog.getByRole('slider', {name: 'Keyboard size'}).press('End')
-  await expect(dialog.locator('output')).toHaveText(['48px', '130%'])
-  await expect(page.locator('.monkey-words-inner')).toHaveCSS('font-size', '48px')
+  await expect(dialog.getByText('56px', {exact: true})).toBeVisible()
+  await expect(dialog.getByText('130%', {exact: true})).toBeVisible()
+  await expect(page.locator('.monkey-words-inner')).toHaveCSS('font-size', '56px')
   await shot(page, info, '14_typing_settings_dark')
   await dialog.getByRole('button', {name: 'Close', exact: true}).click()
 
@@ -498,6 +517,7 @@ test('typing settings persist and keep the caret aligned at larger sizes', async
   await expect(firstWord.locator('.is-correct')).toHaveCount(0)
 
   await settings.click()
+  await dialog.getByRole('radiogroup', {name: 'Quick restart shortcut'}).getByRole('radio', {name: 'Custom', exact: true}).click()
   await dialog.getByRole('button', {name: 'Record custom shortcut'}).click()
   await page.keyboard.press('Control+K')
   await expect(dialog.getByText('Press Ctrl + K to restart.', {exact: true})).toBeVisible()
@@ -506,7 +526,7 @@ test('typing settings persist and keep the caret aligned at larger sizes', async
 
   await page.reload()
   await expect(page.getByRole('button', {name: 'Restart test (Ctrl + K)'})).toBeVisible()
-  await expect(page.locator('.monkey-words-inner')).toHaveCSS('font-size', '48px')
+  await expect(page.locator('.monkey-words-inner')).toHaveCSS('font-size', '56px')
   expect((await board.boundingBox())!.width).toBeCloseTo(871, 0)
   await page.getByRole('radio', {name: 'Aveno'}).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
@@ -534,6 +554,134 @@ test('typing settings persist and keep the caret aligned at larger sizes', async
   await dialog.getByRole('slider', {name: 'Keyboard size'}).press('Home')
   await expect(dialog.getByText('70%', {exact: true})).toBeVisible()
   await expect.poll(async () => (await board.boundingBox())!.width).toBeLessThan(boardBox!.width)
+})
+
+test('Type commands, lazy English lists, and live input and audio settings', async ({page}, info) => {
+  await page.addInitScript(name => {
+    localStorage.setItem('typero.username', name)
+    const createOscillator = AudioContext.prototype.createOscillator
+    AudioContext.prototype.createOscillator = function () {
+      const root = document.documentElement
+      root.dataset.qaOscillators = String(Number(root.dataset.qaOscillators ?? 0) + 1)
+      return createOscillator.call(this)
+    }
+  }, username)
+  const requests: string[] = []
+  const errors: string[] = []
+  page.on('request', request => {
+    if (request.url().endsWith('/english_450k.json')) requests.push(request.url())
+  })
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto('/')
+  const wordList = page.getByRole('dialog', {name: 'Word List'})
+  await page.getByRole('button', {name: /Select word list/}).click()
+  await expect(wordList.locator('[role="option"] strong')).toHaveText([
+    'english', 'english 1k', 'english 5k', 'english 10k', 'english 25k', 'english 450k',
+    'english commonly misspelled', 'english contractions', 'english doubleletter', 'english shakespearean',
+    'english old', 'english medical', 'english legal',
+  ])
+  expect(requests).toHaveLength(0)
+  const languageSearch = wordList.getByRole('combobox')
+  await languageSearch.fill('450k')
+  await languageSearch.press('Enter')
+  await expect(page.getByRole('button', {name: /Select word list: english 450k/})).toBeVisible()
+  const firstWord = page.locator('.monkey-word').first()
+  await expect(firstWord).not.toBeEmpty()
+  await expect(wordList).toBeHidden()
+
+  const palette = page.getByRole('dialog', {name: 'Command palette'})
+  const commands = palette.getByRole('combobox', {name: 'Search commands'})
+  const stream = page.getByRole('region', {name: /Word stream/})
+  async function searchCommand(query: string) {
+    await page.keyboard.press('Escape')
+    await expect(commands).toBeFocused()
+    await commands.fill(query)
+  }
+  await searchCommand('language')
+  await commands.press('Enter')
+  await expect(palette.getByRole('option')).toHaveCount(13)
+  await commands.fill('english doubleletter')
+  await commands.press('Enter')
+  await expect(page.getByRole('button', {name: /Select word list: english doubleletter/})).toBeVisible()
+  await expect(firstWord).not.toBeEmpty()
+  await searchCommand('english 450k')
+  await commands.press('Enter')
+  await expect(page.getByRole('button', {name: /Select word list: english 450k/})).toBeVisible()
+  await expect(firstWord).not.toBeEmpty()
+  expect(requests).toHaveLength(1)
+
+  await searchCommand('tp md')
+  await commands.press('Enter')
+  await commands.press('ArrowDown')
+  await expect(palette.getByRole('option', {name: 'Letter'})).toHaveAttribute('aria-selected', 'true')
+  await commands.press('Enter')
+  await expect(palette).toBeHidden()
+  await expect(stream).toBeFocused()
+  await expect(stream).toHaveAttribute('data-tape', 'letter')
+  await searchCommand('caret style')
+  await commands.press('Enter')
+  await commands.fill('outline')
+  await commands.press('Enter')
+  await expect(stream).toHaveAttribute('data-caret', 'outline')
+  await searchCommand('stop on error')
+  await commands.press('Enter')
+  await commands.fill('letter')
+  await commands.press('Enter')
+
+  const settings = page.getByRole('button', {name: 'Typing settings'})
+  const dialog = page.getByRole('dialog', {name: 'Typing Settings'})
+  const search = dialog.getByRole('searchbox', {name: 'Search settings'})
+  await expect(stream).toBeFocused()
+  await searchCommand('typing settings')
+  await commands.press('Enter')
+  await expect(search).toBeFocused()
+  await expect(dialog).toHaveCSS('width', '1160px')
+  await expect(dialog).toHaveCSS('height', '774px')
+  await shot(page, info, 'type_settings_obsidian')
+  await dialog.getByRole('radio', {name: 'Sound', exact: true}).click()
+  await dialog.getByRole('radio', {name: 'Beep', exact: true}).click()
+  await dialog.getByRole('radio', {name: 'Soft', exact: true}).click()
+  await search.fill('blind mode')
+  await dialog.getByRole('switch', {name: 'Blind mode', exact: true}).click()
+  await dialog.getByRole('button', {name: 'Close', exact: true}).click()
+  await expect(dialog).toBeHidden()
+  await expect(stream).toBeFocused()
+  const target = (await firstWord.textContent())![0]
+  await page.keyboard.press('~')
+  await expect(firstWord.locator('.is-incorrect')).toHaveCount(0)
+  await page.keyboard.type(target)
+  await expect(firstWord.locator('.is-correct')).toHaveText(target)
+  await expect(page.locator('html')).toHaveAttribute('data-qa-oscillators', '2')
+
+  await page.getByRole('radio', {name: 'Aveno'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(page.locator('html[data-sweep]')).toHaveCount(0)
+  await settings.click()
+  await shot(page, info, 'type_settings_aveno')
+  await search.fill('quick restart')
+  await dialog.getByRole('radio', {name: 'Esc', exact: true}).click()
+  await expect(dialog).toContainText('Ctrl + Shift + P opens the command palette.')
+  await dialog.getByRole('button', {name: 'Close', exact: true}).click()
+  await expect(dialog).toBeHidden()
+  await expect(stream).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(firstWord.locator('.is-correct')).toHaveCount(0)
+  await expect(palette).toBeHidden()
+  await page.keyboard.press('Control+Shift+P')
+  await expect(commands).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(stream).toBeFocused()
+  await page.reload()
+  await expect(stream).toHaveAttribute('data-tape', 'letter')
+  await expect(stream).toHaveAttribute('data-caret', 'outline')
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('typero.monkey.settings')!))
+  expect(saved).toMatchObject({restart: 'esc', stopOnError: 'letter', blindMode: true, soundOnClick: 'beep', soundOnError: 'soft', language: 'english_450k'})
+  await settings.click()
+  await dialog.getByRole('radio', {name: 'Reset', exact: true}).click()
+  await dialog.getByRole('button', {name: 'Reset All Settings', exact: true}).click()
+  await dialog.getByRole('button', {name: 'Reset settings', exact: true}).click()
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('typero.monkey.settings')!).language)).toBe('english')
+  expect(errors).toEqual([])
 })
 
 test('normal race accepts input at Go and recovers from the first typo', async ({page}, info) => {
@@ -840,5 +988,265 @@ test('optional Supabase sign-in and sync through the React account dialog', asyn
   })
   await page.getByRole('button', {name: 'Account', exact: true}).click()
   await expect(page.getByRole('button', {name: 'Sync now'})).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('unified /profile analytics dashboard, PBs, heatmap, charts, CSV & theme parity', async ({page}, info) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
+
+  await page.addInitScript(name => {
+    const now = Date.now()
+    localStorage.setItem('typero.username', name)
+    localStorage.setItem('typero.profile.v1', JSON.stringify({name, joinedAt: now - 40 * 86_400_000, updatedAt: now}))
+    localStorage.setItem('typero.stats.v1', JSON.stringify({started: 26, joinedAt: now - 40 * 86_400_000}))
+    localStorage.setItem('typero.progress.v1', JSON.stringify({
+      peak: 104,
+      days: ['2026-12-16', '2026-12-17'],
+      bestStreak: 4,
+      wins: {'RACE1': now - 3600_000},
+    }))
+    localStorage.setItem('typero.garage.v1', JSON.stringify({car: 'crimson'}))
+    localStorage.setItem('typero.course.v1', JSON.stringify({
+      a1u1: {
+        completed: 2,
+        best: 64,
+        attempts: [
+          {id: 'learn-1', task: 0, wpm: 58, accuracy: 98, ms: 12000, stars: 3, time: now - 3 * 86_400_000},
+          {id: 'learn-2', task: 1, wpm: 64, accuracy: 94, ms: 14000, stars: 2, time: now - 2 * 86_400_000},
+        ],
+      },
+    }))
+    localStorage.setItem('typero.race.history', JSON.stringify([
+      {race: 'RACE1', player: 'p1', name, wpm: 96, accuracy: 98, place: 1, date: now - 7200_000},
+      {race: 'RACE2', player: 'p1', name, wpm: 88, accuracy: 95, place: 2, date: now - 5400_000},
+    ]))
+    const seededRuns = Array.from({length: 19}, (_, i) => {
+      const agoMs = (i + 1) * 3_600_000
+      const modes = [
+        'time 15s · english',
+        'time 30s · english 1k',
+        'words 25 · english',
+        'Python · Hard',
+        'JavaScript · time',
+      ]
+      return {
+        id: `seed-${i}`,
+        date: now - agoMs,
+        wpm: 72 + (i % 6) * 6,
+        rawWpm: 78 + (i % 6) * 6,
+        accuracy: 94 + (i % 5),
+        consistency: 86 + (i % 8),
+        ms: 30000,
+        chars: {correct: 180 + i * 3, incorrect: 2, extra: 0, missed: 1},
+        mode: modes[i % modes.length],
+        keys: {a: {attempts: 20, missed: i === 0 ? 5 : 0, latency: 120, samples: 15}},
+        grams: {th: i === 0 ? 3 : 0},
+      }
+    })
+    seededRuns.push({
+      id: 'RACE1-p1',
+      date: now - 7200_000,
+      wpm: 96,
+      rawWpm: 99,
+      accuracy: 98,
+      consistency: 92,
+      ms: 25000,
+      chars: {correct: 210, incorrect: 2, extra: 0, missed: 0},
+      mode: 'words · Lethal Race',
+      keys: {},
+      grams: {},
+    })
+    localStorage.setItem('typero.telemetry.v1', JSON.stringify({runs: seededRuns}))
+  }, username)
+
+  await page.goto('/')
+  await page.locator('#typeroUserBadge').click()
+  await expect(page).toHaveURL(/\/profile$/)
+  await expect(page.getByRole('heading', {name: `@${username}`})).toBeVisible()
+  await expect(page.locator('.profile-level-pill')).toContainText('Lv.')
+  await expect(page.locator('.profile-headline-metrics')).toContainText('26')
+  await shot(page, info, '17_profile_dark')
+
+  // Personal Bests tabs: Type -> Code Practice -> Race VS (Supercar + Garage) -> Learn Course
+  const pbTabs = page.getByRole('radiogroup', {name: 'Personal best category'})
+  await expect(page.locator('.profile-type-pbs')).toContainText('30s')
+  await pbTabs.getByRole('radio', {name: 'Code Practice', exact: true}).click()
+  await expect(page.locator('.profile-code-grid')).toContainText('Python')
+  await pbTabs.getByRole('radio', {name: 'Race VS', exact: true}).click()
+  await expect(page.locator('.profile-garage-spotlight')).toContainText('Crimson Carbon')
+  await expect(page.locator('.profile-supercar-preview svg')).toBeVisible()
+  await page.getByRole('button', {name: 'Open Garage →'}).click()
+  const garageDialog = page.getByRole('dialog', {name: 'Garage', exact: true})
+  await expect(garageDialog).toBeVisible()
+  await garageDialog.getByRole('button', {name: 'Close', exact: true}).click()
+  await expect(garageDialog).toBeHidden()
+  await pbTabs.getByRole('radio', {name: 'Learn Course', exact: true}).click()
+  await expect(page.locator('.profile-learn-grid')).toContainText('2 / 435')
+  await expect(page.locator('.profile-learn-grid')).toContainText('★ 5 / 1305')
+
+  // Heatmap period switch & tooltip hover
+  await page.getByRole('combobox', {name: 'Heatmap timeframe'}).click()
+  await page.getByRole('option', {name: 'Last 6 months'}).click()
+  await expect(page.locator('.profile-heatmap-col')).toHaveCount(26)
+  await page.locator('.profile-heatmap-cell[data-level]:not([data-level="0"])').first().hover()
+  await expect(page.locator('.profile-heatmap-tooltip')).toContainText(/sessions?/)
+
+  // Chart toggles, filters, history pagination & CSV download
+  await page.getByRole('button', {name: /Avg of 100/}).click()
+  await expect(page.locator('.profile-line-avg100')).toBeVisible()
+  await expect(page.locator('.profile-history-table tbody tr')).toHaveCount(15)
+  await page.getByRole('button', {name: 'Load More'}).click()
+  await expect(page.locator('.profile-history-table tbody tr')).toHaveCount(23)
+
+  await page.getByRole('radiogroup', {name: 'Filter by mode'}).getByRole('radio', {name: 'Type', exact: true}).click()
+  await expect(page.locator('.profile-history-table tbody tr')).toHaveCount(12)
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', {name: 'Export CSV'}).click()
+  const csvDownload = await downloadPromise
+  expect(csvDownload.suggestedFilename()).toBe(`typero-${username}-sessions.csv`)
+
+  // Edit Username inline dialog
+  await page.getByRole('button', {name: 'Edit Username'}).click()
+  const editDialog = page.getByRole('dialog', {name: 'Edit Username'})
+  await expect(editDialog).toBeVisible()
+  const editField = editDialog.locator('#profile-username-input')
+  await editField.fill('sid_pro')
+  await editDialog.getByRole('button', {name: 'Save username'}).click()
+  await expect(editDialog).toBeHidden()
+  await expect(page.locator('#typeroUserBadge')).toHaveText('@sid_pro')
+  await expect(page.getByRole('heading', {name: '@sid_pro'})).toBeVisible()
+
+  // Aveno light theme parity & mobile horizontal fit
+  await page.getByRole('radio', {name: 'Aveno'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await shot(page, info, '18_profile_light')
+  await page.setViewportSize({width: 375, height: 812})
+  await expect.poll(() => fit(page)).toBe(true)
+  expect(errors).toEqual([])
+})
+
+test('Learn Ngram Type chunk trainer, pass/fail thresholds, custom dialog, and themes', async ({page}, info) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
+
+  await page.addInitScript(name => localStorage.setItem('typero.username', name), username)
+  await page.setViewportSize({width: 1440, height: 900})
+  await page.goto('/learn')
+
+  await expect(page.locator('.course-features > section')).toHaveCount(3)
+  await expect(page.getByRole('heading', {name: 'Ngram Type'})).toBeVisible()
+  await page.getByRole('button', {name: 'Start Ngram →'}).click()
+  await expect(page).toHaveURL(/\/learn\/ngram$/)
+  await expect(page.getByRole('navigation', {name: 'Workspace'}).getByRole('link', {name: 'Learn'})).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('.ngram-lesson-counter')).toHaveText('Lesson 1 / 25')
+
+  await page.getByRole('radiogroup', {name: 'Ngram source'}).getByRole('radio', {name: 'Trigrams'}).click()
+  await page.getByRole('radiogroup', {name: 'Ngram frequency scope'}).getByRole('radio', {name: 'Top 100'}).click()
+  await expect(page.locator('.ngram-lesson-counter')).toHaveText('Lesson 1 / 50')
+  await page.getByRole('button', {name: 'Next →'}).click()
+  await expect(page.locator('.ngram-lesson-counter')).toHaveText('Lesson 2 / 50')
+  await page.getByRole('button', {name: '← Prev'}).click()
+  await expect(page.locator('.ngram-lesson-counter')).toHaveText('Lesson 1 / 50')
+
+  // Return to Bigrams Top 50, force a threshold miss via accuracy < 100%, then pass cleanly
+  await page.getByRole('radiogroup', {name: 'Ngram source'}).getByRole('radio', {name: 'Bigrams'}).click()
+  await page.getByRole('radiogroup', {name: 'Ngram frequency scope'}).getByRole('radio', {name: 'Top 50'}).click()
+
+  const getPromptText = () => page.evaluate(() =>
+    Array.from(document.querySelectorAll('.ngram-chars-wrap [data-ngram-char]')).map(el => el.textContent ?? '').join(''))
+
+  const firstChunk = await getPromptText()
+  expect(firstChunk.trim().split(/\s+/).length).toBe(6)
+  await page.locator('.ngram-prompt-stage').click()
+  await page.keyboard.type('!' + firstChunk.slice(1))
+  await expect(page.locator('.ngram-outcome-banner')).toContainText('Threshold missed')
+  await expect(page.locator('.ngram-lesson-counter')).toHaveText('Lesson 1 / 25')
+
+  await page.locator('#ngram-threshold-wpm').fill('1')
+  await page.locator('#ngram-threshold-wpm').press('Enter')
+  await page.locator('.ngram-prompt-stage').click()
+  await page.keyboard.type(firstChunk)
+  await expect(page.locator('.ngram-outcome-banner')).toContainText('Passed ·')
+  await expect(page.locator('.ngram-lesson-counter')).toHaveText('Lesson 2 / 25')
+  await expect(page.locator('.ngram-stats-footer')).not.toContainText('Average WPM—')
+  await shot(page, info, '19_ngram_dark')
+
+  // Custom dialog & Aveno Light theme + mobile fit
+  await page.getByRole('radiogroup', {name: 'Ngram source'}).getByRole('radio', {name: 'Custom'}).click()
+  const customModal = page.getByRole('dialog', {name: 'Custom Ngrams'})
+  await expect(customModal).toBeVisible()
+  await customModal.getByLabel('Custom ngrams list').fill('alpha beta')
+  await customModal.getByRole('button', {name: 'Apply custom ngrams'}).click()
+  await expect(customModal).toBeHidden()
+  await expect(page.locator('.ngram-lesson-counter')).toHaveText('Lesson 1 / 1')
+
+  await page.getByRole('radio', {name: 'Aveno'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await shot(page, info, '20_ngram_light')
+  await page.setViewportSize({width: 375, height: 812})
+  await expect.poll(() => fit(page)).toBe(true)
+  expect(errors).toEqual([])
+})
+
+test('Type Read Ahead mode, Settings switch, Esc Command Palette, opaque mask & theme parity', async ({page}, info) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
+
+  await page.addInitScript(name => localStorage.setItem('typero.username', name), username)
+  await page.setViewportSize({width: 1440, height: 900})
+  await page.goto('/')
+
+  // Switch to Words 25 for predictable word list, open Settings and toggle Read ahead on
+  await page.getByRole('radiogroup', {name: 'Typing mode'}).getByRole('radio', {name: 'words'}).click()
+  await expect(page.locator('.monkey-word').first()).toBeVisible()
+  await page.getByRole('button', {name: 'Typing settings'}).click()
+  const settingsDialog = page.getByRole('dialog', {name: 'Typing Settings'})
+  await expect(settingsDialog).toBeVisible()
+  await settingsDialog.getByRole('switch', {name: 'Read ahead'}).click()
+  await settingsDialog.getByRole('button', {name: 'Close'}).click()
+  await expect(settingsDialog).toBeHidden()
+
+  await expect(page.locator('.monkey-viewport-wrap')).toHaveAttribute('data-read-ahead', 'true')
+  await expect(page.locator('.monkey-viewport-wrap')).toHaveAttribute('data-tape', 'word')
+  await expect(page.locator('.monkey-readahead-badge')).toHaveText('READ AHEAD · Lead: 2')
+  await expect(page.locator('.monkey-read-ahead-mask')).toBeVisible()
+  await expect(page.locator('.monkey-word[data-zone="masked"]')).toHaveCount(2)
+  await expect(page.locator('.monkey-word').nth(2)).toHaveAttribute('data-zone', 'ahead')
+  expect(await page.locator('.monkey-word[data-zone="masked"] .monkey-char').first().evaluate(el => getComputedStyle(el).color)).toBe('rgba(0, 0, 0, 0)')
+
+  // Mistype word 0 and Space forward: word 0 enters visible dimmed 'past' zone with error markers, mask advances
+  await page.locator('.monkey-viewport-wrap').focus()
+  await page.keyboard.type('zzz ')
+  await expect(page.locator('.monkey-word').nth(0)).toHaveAttribute('data-zone', 'past')
+  await expect(page.locator('.monkey-word').nth(0)).toHaveClass(/has-error/)
+  await expect(page.locator('.monkey-word').nth(1)).toHaveAttribute('data-zone', 'masked')
+  await expect(page.locator('.monkey-word').nth(2)).toHaveAttribute('data-zone', 'masked')
+  await expect(page.locator('.monkey-word').nth(3)).toHaveAttribute('data-zone', 'ahead')
+  await shot(page, info, '21_read_ahead_dark')
+
+  // Adjust Read Ahead Lead via Esc Command Palette
+  await page.keyboard.press('Escape')
+  const palette = page.getByRole('dialog', {name: 'Command palette'})
+  await expect(palette).toBeVisible()
+  await palette.getByRole('combobox', {name: 'Search commands'}).fill('read ahead lead')
+  await palette.getByRole('option', {name: /Read ahead lead/}).click()
+  const leadInput = palette.getByLabel('Read ahead lead')
+  await leadInput.fill('3')
+  await palette.getByRole('button', {name: 'Apply'}).click()
+  await expect(palette).toBeHidden()
+  await expect(page.locator('.monkey-readahead-badge')).toHaveText('READ AHEAD · Lead: 3')
+  await expect(page.locator('.monkey-word[data-zone="masked"]')).toHaveCount(3)
+
+  await page.getByRole('radio', {name: 'Aveno'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await page.locator('.monkey-viewport-wrap').focus()
+  await shot(page, info, '22_read_ahead_light')
+  await page.setViewportSize({width: 375, height: 812})
+  await expect.poll(() => fit(page)).toBe(true)
   expect(errors).toEqual([])
 })

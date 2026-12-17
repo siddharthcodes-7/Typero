@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type CSSProperties } from 'react'
+import { useId, type CSSProperties } from 'react'
 import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogContent, GlassDialogDescription, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import type { TaskResult, UnitProgress } from '@/lib/courseProgress'
@@ -14,24 +14,14 @@ function CourseStars({ earned, animate = false }: { earned: number; animate?: bo
   </span>
 }
 
-export function CourseTaskStrip({ progress, current, onSelect, summary = false }: {
-  progress: UnitProgress; current?: number; onSelect: (task: number) => void; summary?: boolean
+function CourseTaskStrip({ progress, onSelect }: {
+  progress: UnitProgress; onSelect: (task: number) => void
 }) {
-  const strip = useRef<HTMLDivElement>(null)
-  const active = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (strip.current && active.current) {
-      strip.current.scrollLeft = active.current.offsetLeft - (strip.current.clientWidth - active.current.offsetWidth) / 2
-    }
-  }, [current])
-
-  return <div ref={strip} className="course-task-strip" role="group"
-    aria-label={summary ? 'Task breakdown' : 'Unit task progress'}>
+  return <div className="course-task-strip" role="group" aria-label="Task breakdown">
     {progress.tasks.map((task, index) => {
       const stars = task.best?.stars ?? 0
       const status = task.best ? `${stars} of 3 stars` : task.complete ? 'Previously completed' : 'Incomplete'
-      return <button key={index} type="button" ref={current === index ? active : null} className="course-task-pill"
-        aria-current={current === index ? 'step' : undefined} aria-label={`Task ${index + 1}, ${status}`}
+      return <button key={index} type="button" className="course-task-pill" aria-label={`Task ${index + 1}, ${status}`}
         onClick={() => onSelect(index)}>
         <CourseStars earned={stars} />
         <span>{index + 1}</span>
@@ -107,7 +97,7 @@ export function CourseAnalysis({ analysis, progress, unitName, hasNextUnit, onCo
         </dl>
         {!task && <section className="course-analysis-breakdown">
           <p>{progress.stars} / {progress.tasks.length * 3} stars earned</p>
-          <CourseTaskStrip progress={progress} onSelect={onSelectTask} summary />
+          <CourseTaskStrip progress={progress} onSelect={onSelectTask} />
         </section>}
         <div className="course-analysis-actions">
           {task ? <GlassButton material="tinted" className="glass-neutral" onClick={() => onSelectTask(task.task)}>Redo</GlassButton> :

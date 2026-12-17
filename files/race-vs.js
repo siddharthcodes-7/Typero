@@ -474,6 +474,7 @@
     setStatus("Finding racers…");
     const selected = await choosePassage(key);
     if (version !== generation || !selected) return;
+    TyperoProgress.start?.("race");
     const since = performance.now();
     const offer = { id, ticket: uid(), name: username(), mode: key, lethal: lethalMode, at: Date.now() };
     search = { offer, since, sent: since, passage: selected, seed: parseInt(offer.ticket.slice(0, 8), 16),
@@ -781,8 +782,8 @@
     paintRace(elapsed);
     saveResult(race, local);
     TyperoAnalytics.sample(race.telemetry,elapsed/1000,local.wpm,wpm(attempts,elapsed));
-    const result=TyperoAnalytics.finish(race.telemetry,{id:race.key+"-"+id,wpm:local.wpm,accuracy:local.accuracy,
-      streak:TyperoProgress.getStats().streak,mode:"Lethal Race · DNF"});
+    const result=TyperoAnalytics.finish(race.telemetry,{id:race.key+"-"+id,wpm:local.wpm,rawWpm:wpm(attempts,elapsed),accuracy:local.accuracy,
+      ms:elapsed,streak:TyperoProgress.getStats().streak,mode:"Lethal Race · DNF"});
     $("race-share").replaceChildren(TyperoShare.button(result));
     showPodium();
   }
@@ -829,8 +830,8 @@
       local.done = Math.max(100, elapsed);
       local.date = Date.now();
       TyperoAnalytics.sample(race.telemetry,elapsed/1000,local.wpm,wpm(attempts,elapsed));
-      local.result = TyperoAnalytics.finish(race.telemetry,TyperoProgress.record({id:race.key+"-"+id,wpm:local.wpm,accuracy:local.accuracy,
-        mode:race.packet.mode+" · "+(race.lethal?"Lethal Race":"Race VS")}));
+      local.result = TyperoAnalytics.finish(race.telemetry,TyperoProgress.record({id:race.key+"-"+id,wpm:local.wpm,rawWpm:wpm(attempts,elapsed),accuracy:local.accuracy,
+        ms:local.done,mode:race.packet.mode+" · "+(race.lethal?"Lethal Race":"Race VS")}));
       TyperoCloud.submitScore(local.result);
       $("race-share").replaceChildren(TyperoShare.button(local.result));
       setPhase("finished");
