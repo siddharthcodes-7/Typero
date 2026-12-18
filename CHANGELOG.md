@@ -22,3 +22,4 @@ Chronological development and verification notes for Typero.
 - Logged graceful offline Guest Mode fallback when Supabase environment vars are omitted. (2026-12-18 09:15:00 +0530)
 - Documented PostgreSQL RLS rules and /api/submit-result WPM recomputation checks. (2026-12-18 11:00:00 +0530)
 - Recorded xmlns SVG parsing fix and high-contrast Aveno Light bodywork tokens. (2026-12-18 12:45:00 +0530)
+- Documented Portal backdrop blur ordering and high-specificity opaque dialog panels. (2026-12-18 14:20:00 +0530)
