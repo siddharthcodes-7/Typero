@@ -84,6 +84,12 @@ test('monkeytype Type mode, official word lists, keymap, results in Obsidian and
   await page.locator('.wordmark').waitFor()
   await expect(page.locator('.wordmark')).toHaveText('typero')
   await expect(page.locator('.wordmark img, .wordmark svg')).toHaveCount(0)
+  await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute('href', '/t-logo/typing-logo.svg')
+  const iconCheck = await page.evaluate(async () => {
+    const [svgRes, pngRes] = await Promise.all([fetch('/t-logo/typing-logo.svg'), fetch('/t-logo/icon-192.png')])
+    return { svg: svgRes.status, png: pngRes.status }
+  })
+  expect(iconCheck).toEqual({ svg: 200, png: 200 })
 
   const words100 = await page.locator('.monkey-word').evaluateAll(els => els.map(el => el.textContent ?? ''))
   const initialCaretTransform = await page.locator('.monkey-caret').evaluate(el => getComputedStyle(el).transform)

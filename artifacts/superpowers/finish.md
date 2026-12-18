@@ -1,5 +1,4 @@
-# Finish Summary: Missing Race VS Cars & Account Modal Glitch
+# Finish Summary: Logo Pack Update (`typing-logo-pack.zip`)
 
-- **Race VS Cars**: Fixed missing `xmlns="http://www.w3.org/2000/svg"` on `files/js/supercar.js`, added `createCarSvg()` fallback + default `#facc15` handling in `files/race-vs.js` and `SupercarSvg.tsx`, and added crisp lane/car SVG sizing + Aveno contrast in `src/styles.css`.
-- **Account Modal & Google Login UX**: Restored blurred dimmed backdrop (`backdrop-filter: blur(12px)` at `z-index: 40`), opaque Obsidian Dark & Aveno Light modal panels that preserve wide-dialog widths, native `Esc` + outside-click dismissal, and calm offline Guest Mode messaging in `CloudSyncModal.tsx`, `AuthContext.tsx`, and `src/lib/supabase.ts` without modifying `src/components/liquid-glass/`.
-- **Verified**: `tsc --noEmit`, `npm run build` (`1.48s`), `npx vitest run` (`5/5`), and `npm test` (`16/16`) all passing; `.gitignore`, `.vercelignore`, and `vercel.json` verified.
+- **Updated Logo Assets**: Replaced browser favicons, PNG/SVG app icons, `apple-touch-icon.png` (`180x180`), and share-card image (`icon-192.png`) across `public/t-logo/`, `files/assets/logo/`, `index.html`, legacy HTML files, and `files/js/share-card.js` while keeping the navbar `.wordmark` text-only (`typero`).
+- **Verified**: `tsc --noEmit`, `npm run build` (`3.90s`), `npx vitest run` (`5/5`), and `npm test` (`16/16`) all passing after final edits; `.tmp/` cleaned up cleanly and zero `.env*` secrets or `src/components/liquid-glass/` edits present.

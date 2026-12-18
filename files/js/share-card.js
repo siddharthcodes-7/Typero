@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const logo=new Image();
-  logo.src=document.querySelector("#root")?"/t-logo/glass-128.webp":"./assets/logo/glass-128.webp";
+  logo.src=document.querySelector("#root")?"/t-logo/icon-192.png":"./assets/logo/icon-192.png";
   function makeCard(result) {
     const canvas=document.createElement("canvas");
     canvas.width=1200; canvas.height=630;
