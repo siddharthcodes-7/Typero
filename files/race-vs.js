@@ -56,14 +56,40 @@
   };
   const ordinal = number => ["1st", "2nd", "3rd", "4th"][number - 1];
   const medal = ["🥇", "🥈", "🥉", ""];
-  const wpm = (count, ms) => clamp(Math.round(count * 12_000 / Math.max(1000, ms)), 0, 400);
+  const wpm = (count, ms) => clamp(Math.round(count * 12_000 / Math.max(1000, ms)), 0, window.TyperoAntiCheat?.MAX_NET_WPM ?? 320);
+
+  function buildLaneNode() {
+    const el = (tag, cls, text) => {
+      const node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text) node.textContent = text;
+      return node;
+    };
+    const li = el("li", "race-lane");
+    const head = el("header", "lane-head");
+    const driver = el("div", "lane-driver");
+    const laneNo = el("span", "lane-no");
+    laneNo.setAttribute("aria-hidden", "true");
+    driver.append(laneNo, el("span", "lane-name"), el("span", "lane-kind"));
+    const score = el("div", "lane-score");
+    score.append(el("span", "lane-place"), el("span", "lane-speed", "0 WPM"));
+    head.append(driver, score);
+    const run = el("div", "lane-run");
+    run.setAttribute("aria-hidden", "true");
+    const motion = el("div", "lane-motion");
+    motion.append(el("div", "lane-car"));
+    run.append(motion);
+    li.append(head, run);
+    return li;
+  }
 
   const lanes = carColors.map((color, index) => {
-    const lane = $("race-lane").content.firstElementChild.cloneNode(true);
+    const lane = buildLaneNode();
     lane.style.setProperty("--car", color);
     lane.querySelector(".lane-no").textContent = String(index + 1).padStart(2, "0");
     const car = lane.querySelector(".lane-car");
-    car.innerHTML = window.TyperoSupercar;
+    const parsedCar = window.TyperoSupercar ? new DOMParser().parseFromString(window.TyperoSupercar, "image/svg+xml").documentElement : null;
+    if (parsedCar && parsedCar.tagName.toLowerCase() === "svg") car.append(document.importNode(parsedCar, true));
     $("race-track").append(lane);
     const wheels = [...car.querySelectorAll(".car-wheel")].map(wheel => {
       const animation = wheel.animate([{ transform: "rotate(0turn)" }, { transform: "rotate(1turn)" }],
@@ -125,9 +151,24 @@
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(packet));
   }
 
+  function moderationState() {
+    return window.TyperoAntiCheat?.readModeration?.() ?? { banned: false, lbOptOut: false };
+  }
+
   function connectRoom() {
     channel?.close();
     cloudRoom?.close();
+    channel = null;
+    cloudRoom = null;
+    const mod = moderationState();
+    const restricted = mod.banned || mod.lbOptOut;
+    if (restricted) {
+      $("race-invite").hidden = $("race-leave-room").hidden = $("invite-url").hidden = true;
+      $("private-status").textContent = mod.banned
+        ? "Sandbox · banned account (local bots only)"
+        : "Sandbox · leaderboard opt-out active";
+      return;
+    }
     const topic = roomCode ? "typero-room-" + roomCode : "typero-race-vs";
     try { channel = new BroadcastChannel(topic); } catch { channel = null; }
     channel?.addEventListener("message", event => receive(event.data));
@@ -223,13 +264,15 @@
       if (!Array.isArray(saved)) return historyMemory;
       return saved.slice(0, 80).filter(score =>
         score && isId(score.race) && isId(score.player) && boundedHandle(score.name) &&
-        within(score.wpm, 400) && within(score.accuracy, 100) &&
+        within(score.wpm, window.TyperoAntiCheat?.MAX_NET_WPM ?? 450) && within(score.accuracy, 100) &&
         (score.dnf === true || (within(score.place, 4) && score.place > 0)) && unit(score.date)
       );
     } catch { return historyMemory; }
   }
 
   async function saveResult(result, score) {
+    const mod = moderationState();
+    if (mod.banned || mod.lbOptOut) return;
     const entry = {
       race: result.key, player: id, name: score.name, wpm: score.wpm,
       accuracy: score.accuracy, place: score.place, date: score.date, dnf: Boolean(score.crashed)
@@ -398,13 +441,15 @@
   }
 
   function acceptStart(packet, startAt = performance.now() + packet.delay) {
+    race?.antiCheat?.dispose?.();
     const members = packet.members.map(member => makeRacer({ ...member, own: member.id === id }));
     const local = members.find(member => member.own);
     local.name = search?.offer.name ?? race.local.name;
     const grid = [local, ...members.filter(member => member !== local), ...botRacers(packet).map(makeRacer)];
     race = {
       key: packet.key, text: packet.text, lethal: packet.lethal, local, grid,
-      packet, startAt, ended: false, telemetry: TyperoAnalytics.session()
+      packet, startAt, ended: false, telemetry: TyperoAnalytics.session(),
+      antiCheat: window.TyperoAntiCheat?.createSession?.() || null
     };
     search = null;
     setPhase("countdown");
@@ -439,6 +484,7 @@
 
   function readyLobby() {
     leaveRace();
+    race?.antiCheat?.dispose?.();
     generation++;
     setPhase("idle");
     search = null;
@@ -446,6 +492,8 @@
     input.value = "";
     input.removeAttribute("aria-invalid");
     $("race-podium").hidden = true;
+    const inv = $("race-invalidated");
+    if (inv) { inv.textContent = ""; inv.hidden = true; }
     $("race-disable-lethal").hidden = true;
     $("race-share").replaceChildren();
     $("race-again-label").textContent = "Race Again";
@@ -479,6 +527,11 @@
     const offer = { id, ticket: uid(), name: username(), mode: key, lethal: lethalMode, at: Date.now() };
     search = { offer, since, sent: since, passage: selected, seed: parseInt(offer.ticket.slice(0, 8), 16),
       candidates: new Map([[id, { ...offer, seen: since }]]) };
+    const mod = moderationState();
+    if (mod.banned || mod.lbOptOut) {
+      launch([offer]);
+      return;
+    }
     setPhase("search");
     broadcast({ type: "offer", offer });
   }
@@ -632,11 +685,14 @@
     $("race-accuracy").textContent = local.accuracy + "%";
     $("race-progress").textContent = Math.floor(100 * local.count / race.text.length) + "%";
     $("race-position").textContent = local.crashed ? "DNF" : race.grid.some(racer => racer.count) ? ordinal(local.place) + " / 4" : "—";
-    if (local.done != null && local.savedPlace !== local.place) {
+    if (local.done != null && !local.invalidated && local.savedPlace !== local.place) {
       local.savedPlace = local.place;
       $("race-result").textContent = ordinal(local.place) + " place";
-      saveResult(race, local);
-      if (race.lethal) TyperoProgress.lethalWin(race.key,local.place===1);
+      const mod = moderationState();
+      if (!mod.banned && !mod.lbOptOut) {
+        saveResult(race, local);
+        if (race.lethal) TyperoProgress.lethalWin(race.key,local.place===1);
+      }
     }
   }
 
@@ -790,7 +846,12 @@
 
   function type(event) {
     if (phase !== "racing" || event.isComposing || overlayOpen()) return;
+    if (window.TyperoAntiCheat && event.inputType !== "insertCompositionText" && window.TyperoAntiCheat.isBulkInjection(event)) return;
     let value = input.value;
+    if (!event.isComposing && value.length - previousInput.length > 2) {
+      input.value = previousInput;
+      return;
+    }
     if (renderedError && value.length > previousInput.length && value.startsWith(previousInput)) {
       value = value.slice(0, renderedCount) + value.slice(previousInput.length);
     }
@@ -825,16 +886,83 @@
       extraLetter ? "Press Space or Backspace to continue." : invalid ? typoHelp : typingHelp;
     paintText(count, invalid, extraLetter);
     if (race.lethal && invalid) {
+      race.antiCheat?.dispose?.();
       triggerLethalCrash(race.text[count], value[count], elapsed);
     } else if (value === race.text) {
       local.done = Math.max(100, elapsed);
       local.date = Date.now();
-      TyperoAnalytics.sample(race.telemetry,elapsed/1000,local.wpm,wpm(attempts,elapsed));
-      local.result = TyperoAnalytics.finish(race.telemetry,TyperoProgress.record({id:race.key+"-"+id,wpm:local.wpm,rawWpm:wpm(attempts,elapsed),accuracy:local.accuracy,
+      const rawSpeed = wpm(attempts, elapsed);
+      const verdict = race.antiCheat ? race.antiCheat.evaluate({
+        mode: race.packet.mode + " · " + (race.lethal ? "Lethal Race" : "Race VS"),
+        netWpm: local.wpm, rawWpm: rawSpeed, accuracy: local.accuracy, elapsedMs: local.done,
+        charCount: race.text.length, correctChars: Math.max(0, attempts - mistakes),
+        incorrectChars: mistakes, expectedKeystrokes: attempts
+      }) : { valid: true };
+      const preBanned = verdict.reason === "account_banned";
+      setPhase("finished");
+      if (!verdict.valid && !preBanned) {
+        local.invalidated = true;
+        const msg = verdict.message || window.TyperoAntiCheat?.BOT_SAVE_FAILED_MESSAGE || "Failed to save result: possible bot detected";
+        window.TyperoFeedback?.(msg);
+        if (verdict.telemetry) {
+          window.TyperoCloudSubmit?.({
+            mode: "race",
+            submode: race.packet.mode + (race.lethal ? " · Lethal" : " · VS"),
+            durationMs: Math.max(100, Math.round(local.done)),
+            correctChars: Math.max(0, attempts - mistakes),
+            incorrectChars: mistakes,
+            typedChars: attempts,
+            expectedKeystrokes: attempts,
+            wpm: local.wpm,
+            rawWpm: rawSpeed,
+            accuracy: local.accuracy,
+            telemetry: verdict.telemetry,
+          });
+        }
+        setStatus("Invalidated");
+        $("race-result").textContent = "Run invalidated";
+        $("race-summary").textContent = msg;
+        const inv = $("race-invalidated");
+        if (inv) { inv.textContent = msg; inv.hidden = false; }
+        $("race-share").replaceChildren();
+        paintRace(elapsed);
+        showPodium();
+        return;
+      }
+      if (preBanned) {
+        local.invalidated = true;
+        const notice = "Sandbox mode: account is banned — result not saved to wins, PBs, XP, or leaderboards.";
+        const inv = $("race-invalidated");
+        if (inv) { inv.textContent = notice; inv.hidden = false; }
+        $("race-share").replaceChildren();
+        setStatus("Sandbox");
+        $("race-summary").textContent = local.wpm + " WPM · " + local.accuracy + "% · " + time(local.done) + " (unsaved)";
+        paintRace(elapsed);
+        showPodium();
+        return;
+      }
+      TyperoAnalytics.sample(race.telemetry,elapsed/1000,local.wpm,rawSpeed);
+      local.result = TyperoAnalytics.finish(race.telemetry,TyperoProgress.record({id:race.key+"-"+id,wpm:local.wpm,rawWpm:rawSpeed,accuracy:local.accuracy,
         ms:local.done,mode:race.packet.mode+" · "+(race.lethal?"Lethal Race":"Race VS")}));
       TyperoCloud.submitScore(local.result);
+      if (verdict.telemetry) {
+        window.TyperoCloudSubmit?.({
+          runId: local.result?.id,
+          mode: "race",
+          submode: race.packet.mode + (race.lethal ? " · Lethal" : " · VS"),
+          durationMs: Math.max(100, Math.round(local.done)),
+          correctChars: Math.max(0, attempts - mistakes),
+          incorrectChars: mistakes,
+          typedChars: attempts,
+          consistency: local.result?.consistency,
+          expectedKeystrokes: attempts,
+          wpm: local.wpm,
+          rawWpm: rawSpeed,
+          accuracy: local.accuracy,
+          telemetry: verdict.telemetry,
+        });
+      }
       $("race-share").replaceChildren(TyperoShare.button(local.result));
-      setPhase("finished");
       setStatus("Finished");
       announceProgress(local.done, true);
       $("race-summary").textContent = local.wpm + " WPM · " + local.accuracy + "% accuracy · " + time(local.done);
@@ -847,10 +975,21 @@
   }
 
   // Score typed input only. Native editing, selection, mobile keyboards, and IME still work.
-  input.addEventListener("input", type);
-  input.addEventListener("compositionend", type);
+  input.addEventListener("keydown", e => {
+    if (window.TyperoAntiCheat && !window.TyperoAntiCheat.isTrusted(e)) { e.preventDefault(); return; }
+    if (phase === "racing" && (e.key.length === 1 || e.key === "Backspace" || e.key === "Enter") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      race?.antiCheat?.recordKeyDown(e);
+    }
+  });
+  input.addEventListener("input", e => {
+    if (window.TyperoAntiCheat && !window.TyperoAntiCheat.isTrusted(e)) return;
+    type(e);
+  });
+  input.addEventListener("compositionend", e => {
+    if (!window.TyperoAntiCheat || window.TyperoAntiCheat.isTrusted(e)) type(e);
+  });
   input.addEventListener("beforeinput", event => {
-    if (overlayOpen()) event.preventDefault();
+    if (overlayOpen() || (window.TyperoAntiCheat && window.TyperoAntiCheat.isBulkInjection(event))) event.preventDefault();
   });
   caret.parentElement.addEventListener("click", focusRaceInput);
   passage.addEventListener("scroll", scheduleCaret, { passive: true });
@@ -939,6 +1078,7 @@
     showScores();
   });
   document.addEventListener("keydown", event => {
+    if (window.TyperoAntiCheat && !window.TyperoAntiCheat.isTrusted(event)) return;
     const { key, target } = event;
     const active = document.activeElement;
     if (event.defaultPrevented || overlayOpen() || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
@@ -950,11 +1090,12 @@
       event.preventDefault();
       focusRaceInput();
       if (document.activeElement !== input) return;
+      race?.antiCheat?.recordKeyDown(event);
       const { selectionStart, selectionEnd } = input;
       const deleting = key === "Backspace";
       const start = deleting && selectionStart === selectionEnd ? Math.max(0, selectionStart - 1) : selectionStart;
       input.setRangeText(deleting ? "" : key === "Enter" ? "\n" : key, start, selectionEnd, "end");
-      type({ inputType: deleting ? "deleteContentBackward" : "insertText" });
+      type({ inputType: deleting ? "deleteContentBackward" : "insertText", isTrusted: true });
     } else if (event.repeat) {
       return;
     } else if (key === "Escape" && phase !== "idle") {
@@ -964,6 +1105,11 @@
     } else if (key === "Enter" && (phase === "idle" || phase === "finished") && !control) {
       event.preventDefault();
       startMatch();
+    }
+  });
+  document.addEventListener("keyup", event => {
+    if (phase === "racing" && (!window.TyperoAntiCheat || window.TyperoAntiCheat.isTrusted(event))) {
+      race?.antiCheat?.recordKeyUp(event);
     }
   });
   document.querySelector(".theme-switch")?.addEventListener("change", event => {

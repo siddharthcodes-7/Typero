@@ -34,7 +34,9 @@
   }
   function readRuns() {
     const saved = store.read(key, {});
-    return Array.isArray(saved.runs) ? saved.runs : [];
+    if (!Array.isArray(saved.runs)) return [];
+    const check = window.TyperoAntiCheat?.isPlausibleScore;
+    return check ? saved.runs.filter(run => run && check(run.wpm, run.rawWpm, run.accuracy)) : saved.runs;
   }
   function consistency(series) {
     if (series.length < 2) return 100;
@@ -46,6 +48,10 @@
   function finish(run, result) {
     const points = Array.from(run.bins, bin => ({net:number(bin?.net),raw:number(bin?.raw),errors:number(bin?.errors)}));
     const row = { id:result.id, date:Date.now(), keys:run.keys, grams:run.grams, points, ...result, consistency:consistency(points) };
+    const mod = window.TyperoAntiCheat?.readModeration?.();
+    if (result?.invalidated || mod?.banned || (window.TyperoAntiCheat && !window.TyperoAntiCheat.isPlausibleScore(result.wpm, result.rawWpm, result.accuracy))) {
+      return row;
+    }
     store.write(key,{runs:[row,...readRuns().filter(run=>run.id!==row.id)].slice(0,240)});
     show(row);
     return row;

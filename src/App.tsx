@@ -9,6 +9,7 @@ import { MonkeyTypePage } from '@/pages/MonkeyTypePage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { NgramTypePage } from '@/pages/NgramTypePage'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
+import { AuthProvider } from '@/context/AuthContext'
 import { ThemeProvider } from '@/context/ThemeContext'
 import { pageRuntime, type Route } from '@/lib/runtime'
 
@@ -21,18 +22,20 @@ export function App({ route }: {route: Route}) {
     return () => { delete window.TyperoFeedback }
   }, [route])
   return <ThemeProvider>
-    {route === 'welcome' ? <UsernameGate /> :
-      <AppShell route={route}>
-        {error && <p role="alert" className="field-error">{error}</p>}
-        {route === 'type' && <MonkeyTypePage />}
-        {route === 'practice' && <TypingStage />}
-        {route === 'learn' && <CourseHub ready={ready} />}
-        {route === 'ngram' && <NgramTypePage />}
-        {route === 'race' && <RaceArena ready={ready} />}
-        {route === 'progress' && <PostRunAnalytics ready={ready} />}
-        {route === 'profile' && <ProfilePage ready={ready} />}
-      </AppShell>
-    }
-    <GlassToaster gather={false} side="bottom" align="end" />
+    <AuthProvider>
+      {route === 'welcome' ? <UsernameGate /> :
+        <AppShell route={route}>
+          {error && <p role="alert" className="field-error">{error}</p>}
+          {route === 'type' && <MonkeyTypePage />}
+          {route === 'practice' && <TypingStage />}
+          {route === 'learn' && <CourseHub ready={ready} />}
+          {route === 'ngram' && <NgramTypePage />}
+          {route === 'race' && <RaceArena ready={ready} />}
+          {route === 'progress' && <PostRunAnalytics ready={ready} />}
+          {route === 'profile' && <ProfilePage ready={ready} />}
+        </AppShell>
+      }
+      <GlassToaster gather={false} side="bottom" align="end" />
+    </AuthProvider>
   </ThemeProvider>
 }

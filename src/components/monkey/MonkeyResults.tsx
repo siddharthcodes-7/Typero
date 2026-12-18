@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { INVALIDATED_MESSAGE } from '@/lib/antiCheat'
 import { GlassButton } from '@/components/liquid-glass'
 import { BentoPanel } from '@/components/layout/BentoPanel'
 
@@ -20,6 +21,8 @@ export interface MonkeyCompletedResult {
   quoteSource?: string
   points: MonkeySamplePoint[]
   failure?: string
+  invalidated?: boolean
+  invalidReason?: string
 }
 
 export function MonkeyResults({
@@ -97,7 +100,12 @@ export function MonkeyResults({
 
   return (
     <section className="monkey-results" aria-label="Test results">
-      {result.failure && <p className="monkey-error-box" role="status">Test failed. {result.failure}</p>}
+      {result.invalidated && (
+        <p className="anticheat-banner" role="alert">
+          {result.invalidReason ?? INVALIDATED_MESSAGE}
+        </p>
+      )}
+      {!result.invalidated && result.failure && <p className="monkey-error-box" role="status">Test failed. {result.failure}</p>}
       <div className="monkey-results-grid">
         <BentoPanel className="monkey-hero-stat">
           <div className="monkey-stat-pair">

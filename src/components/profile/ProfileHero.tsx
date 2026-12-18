@@ -2,6 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
 import { BentoPanel } from '@/components/layout/BentoPanel'
 import { GlassModal } from '@/components/layout/GlassModal'
+import { SupercarSvg } from '@/components/race/SupercarSvg'
+import { useAuth } from '@/context/AuthContext'
+import { BANNED_NOTICE_MESSAGE, BANNED_RESET_MESSAGE, canUseUsername } from '@/lib/antiCheat'
 import { formatDurationHms, type ProfileSnapshot } from '@/lib/profileStats'
 
 function PencilIcon() {
@@ -23,9 +26,15 @@ function CopyIcon() {
 }
 
 export function ProfileHero({ snapshot }: { snapshot: ProfileSnapshot }) {
+  const { user, profile, updateCloudUsername } = useAuth()
   const [editOpen, setEditOpen] = useState(false)
   const [draft, setDraft] = useState(snapshot.username)
   const [error, setError] = useState('')
+  const avatarUrl =
+    profile?.avatar_url ||
+    (user?.user_metadata?.avatar_url as string | undefined) ||
+    (user?.user_metadata?.picture as string | undefined) ||
+    ''
 
   useEffect(() => {
     if (!editOpen) return
@@ -40,14 +49,20 @@ export function ProfileHero({ snapshot }: { snapshot: ProfileSnapshot }) {
     year: 'numeric',
   })
 
-  function handleSaveUsername(event: FormEvent) {
+  async function handleSaveUsername(event: FormEvent) {
     event.preventDefault()
     const clean = draft.trim().replace(/^@+/, '')
-    if (!/^[a-z0-9._-]{2,24}$/i.test(clean)) {
-      setError('Enter 2–24 letters, numbers, dots, underscores or hyphens.')
+    const check = canUseUsername(clean, snapshot.moderation)
+    if (!check.ok) {
+      setError(check.error ?? 'Enter 2–24 letters, numbers, dots, underscores or hyphens.')
       return
     }
     try {
+      const cloudRes = await updateCloudUsername(clean)
+      if (!cloudRes.ok) {
+        setError(cloudRes.error ?? 'Unable to update username.')
+        return
+      }
       const prev = window.TyperoProgress.read<{ joinedAt?: number }>('typero.profile.v1', {})
       localStorage.setItem('typero.username', clean)
       localStorage.setItem(
@@ -86,13 +101,10 @@ export function ProfileHero({ snapshot }: { snapshot: ProfileSnapshot }) {
       <div className="profile-hero-left">
         <div className="profile-identity">
           <div className="profile-avatar" style={{ ['--car-accent' as string]: equippedCar?.color ?? '#ff375f' }}>
-            {equippedCar && window.TyperoSupercar ? (
-              <span
-                className="profile-avatar-car"
-                style={{ color: equippedCar.color }}
-                aria-hidden="true"
-                dangerouslySetInnerHTML={{ __html: window.TyperoSupercar }}
-              />
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="" className="profile-avatar-img" referrerPolicy="no-referrer" />
+            ) : equippedCar ? (
+              <SupercarSvg className="profile-avatar-car" color={equippedCar.color} />
             ) : (
               <span>{initials}</span>
             )}
@@ -123,6 +135,24 @@ export function ProfileHero({ snapshot }: { snapshot: ProfileSnapshot }) {
             <div className="profile-xp-fill" style={{ width: `${snapshot.level.pct}%` }} />
           </div>
         </div>
+
+        {snapshot.moderation.banned && (
+          <div className="ban-notice-card" role="alert" aria-label="Account moderation notice">
+            <div className="ban-notice-head">
+              <strong>Account Banned</strong>
+              {snapshot.moderation.bannedAt && (
+                <span className="muted font-mono-tabular">
+                  {new Date(snapshot.moderation.bannedAt).toLocaleDateString()}
+                </span>
+              )}
+            </div>
+            <p className="ban-notice-copy">{BANNED_NOTICE_MESSAGE}</p>
+            <p className="ban-notice-appeal muted">
+              {snapshot.moderation.banReason ? `Reason: ${snapshot.moderation.banReason}. ` : ''}
+              Appeal: contact moderation@typero.app with your handle @{snapshot.username}.
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="profile-hero-right">
@@ -132,7 +162,14 @@ export function ProfileHero({ snapshot }: { snapshot: ProfileSnapshot }) {
             material="tinted"
             className="glass-neutral"
             aria-label="Edit Username"
-            onClick={() => setEditOpen(true)}
+            aria-disabled={snapshot.moderation.banned}
+            onClick={() => {
+              if (snapshot.moderation.banned) {
+                window.TyperoFeedback?.(BANNED_RESET_MESSAGE)
+                return
+              }
+              setEditOpen(true)
+            }}
           >
             <PencilIcon />
             <span>Edit Username</span>

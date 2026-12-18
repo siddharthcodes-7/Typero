@@ -1,3 +1,12 @@
+import {
+  sanitizeUsername,
+  type AnticheatCheckResult,
+  type AntiCheatVerdict,
+  type ModerationState,
+  type RunAuditInput,
+  type RunMetricsInput,
+  type TelemetrySnapshot,
+} from '@/lib/antiCheat'
 import snippets from '../../files/snippets.js?url'
 import typing from '../../files/script.js?url'
 import typingUI from '../../files/ui.js?url'
@@ -20,6 +29,8 @@ export type Result = {
   time?: number
   consistency?: number
   mode?: string
+  invalidated?: boolean
+  invalidReason?: string
 }
 export type TyperoTelemetryRun = {
   keys: Record<string, { attempts: number; missed: number; latency: number; samples: number }>
@@ -69,6 +80,57 @@ declare global {
       load: (value: string, complete: (result: Result) => void) => void
     }
     TyperoFeedback?: (message: string) => void
+    TyperoCloudSubmit?: (payload: {
+      runId?: string
+      mode: string
+      submode?: string
+      durationMs: number
+      correctChars: number
+      incorrectChars?: number
+      extraChars?: number
+      typedChars?: number
+      consistency?: number
+      chars?: string
+      wordCount?: number
+      expectedKeystrokes?: number
+      wpm?: number
+      rawWpm?: number
+      accuracy?: number
+      telemetry: TelemetrySnapshot
+    }) => Promise<unknown>
+    TYPERO_SUPABASE?: { url?: string; anonKey?: string }
+    TyperoAntiCheat?: {
+      INVALIDATED_MESSAGE: string
+      BOT_SAVE_FAILED_MESSAGE: string
+      BANNED_RESET_MESSAGE: string
+      BANNED_NOTICE_MESSAGE: string
+      MAX_NET_WPM: number
+      MAX_RAW_WPM: number
+      isTrusted: (event: { isTrusted?: boolean } | null | undefined) => boolean
+      isBulkInjection: (event: InputEvent) => boolean
+      createSession: () => {
+        start: () => void
+        dispose: () => void
+        markUntrusted: () => void
+        markBulkInjection: () => void
+        recordKeyDown: (event: KeyboardEvent) => boolean
+        recordKeyUp: (event: KeyboardEvent) => void
+        evaluate: (stats: RunAuditInput) => AntiCheatVerdict
+      }
+      validateResult: (run: RunMetricsInput, telemetry: TelemetrySnapshot) => AnticheatCheckResult
+      detectBot: (run: RunMetricsInput, telemetry: TelemetrySnapshot) => AnticheatCheckResult
+      readModeration: () => ModerationState
+      setLbOptOut: (enabled: boolean) => ModerationState
+      isLeaderboardEligible: (state?: ModerationState) => boolean
+      canResetAccount: (state?: ModerationState) => { ok: boolean; error?: string }
+      resetAccountData: () => { ok: boolean; error?: string }
+      canUseUsername: (nextUsername: string, state?: ModerationState) => { ok: boolean; error?: string }
+      isIdentifierBlocklisted: (identifier: string | null | undefined) => boolean
+      signStorage: (key: string, payload: unknown) => void
+      verifyStorageRaw: (key: string, rawJson: string | null) => boolean
+      isPlausibleScore: (wpm: unknown, rawWpm?: unknown, accuracy?: unknown) => boolean
+      sanitizeUsername: (raw: string | null | undefined, fallback?: string) => string
+    }
   }
 }
 
@@ -117,7 +179,7 @@ export function getRoute(): Route {
 
 export const hrefs: Record<Route, string> = { type: '/', practice: '/practice', learn: '/learn', ngram: '/learn/ngram', race: '/race', progress: '/progress', profile: '/profile', welcome: '/welcome' }
 export const readName = () => {
-  try { return (localStorage.getItem('typero.username') ?? '').trim().replace(/^@+/, '') } catch { return '' }
+  try { return sanitizeUsername(localStorage.getItem('typero.username')) } catch { return '' }
 }
 
 export function welcomeURL(route: Route, edit = false) {

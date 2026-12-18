@@ -4,7 +4,9 @@
   const config = window.TYPERO_SUPABASE || {};
   const profileKey = "typero.profile.v1";
   const courseKey = "typero.course.v1";
-  const savedKeys = [profileKey,"typero.progress.v1",courseKey,"typero.telemetry.v1"];
+  const modKey = "typero.moderation.v1";
+  const blockKey = "typero.blocklist.v1";
+  const savedKeys = [profileKey,"typero.progress.v1",courseKey,"typero.telemetry.v1",modKey,blockKey];
   const tokenKey = "typero.cloud.session";
   const pendingKey = "typero.cloud.outbox";
   let session, syncTimer, refreshPromise, syncPromise;
@@ -81,18 +83,51 @@
   }
   function merge(key, local, incoming) {
     if (!incoming || typeof incoming!=="object") return local;
+    if (key === modKey) {
+      const banned = Boolean(local?.banned || incoming?.banned);
+      const logs = [...(local?.anticheatStrikes?.logs || []), ...(incoming?.anticheatStrikes?.logs || [])]
+        .filter((e, idx, arr) => e && arr.findIndex(x => x?.timestamp === e.timestamp && x?.reason === e.reason) === idx)
+        .slice(-50);
+      return {
+        banned,
+        banReason: banned ? (local?.banReason || incoming?.banReason) : undefined,
+        bannedAt: banned ? (local?.bannedAt || incoming?.bannedAt) : undefined,
+        lbOptOut: Boolean(local?.lbOptOut || incoming?.lbOptOut),
+        anticheatStrikes: {
+          count: Math.max(Number(local?.anticheatStrikes?.count) || 0, Number(incoming?.anticheatStrikes?.count) || 0),
+          lastStrikeAt: Math.max(Number(local?.anticheatStrikes?.lastStrikeAt) || 0, Number(incoming?.anticheatStrikes?.lastStrikeAt) || 0),
+          logs,
+        },
+      };
+    }
+    if (key === blockKey) {
+      const map = new Map();
+      for (const row of [...(Array.isArray(local) ? local : []), ...(Array.isArray(incoming) ? incoming : [])]) {
+        if (row?.hash && !map.has(row.hash)) map.set(row.hash, row);
+      }
+      return Array.from(map.values());
+    }
     if (key === profileKey) {
+      if (store.read(modKey, {}).banned) return local;
       return /^[A-Za-z0-9._-]{2,24}$/.test(incoming.name || "") &&
         Number.isFinite(incoming.updatedAt) && incoming.updatedAt >= (local.updatedAt || 0) ? incoming : local;
     }
-    if (key === "typero.telemetry.v1") return {runs:sortUnion(local.runs||[],incoming.runs||[],60)};
+    if (key === "typero.telemetry.v1") {
+      const check = window.TyperoAntiCheat?.isPlausibleScore;
+      const cleanLocal = (local.runs||[]).filter(r => !check || check(r?.wpm, r?.rawWpm, r?.accuracy));
+      const cleanIncoming = (incoming.runs||[]).filter(r => !check || check(r?.wpm, r?.rawWpm, r?.accuracy));
+      return {runs:sortUnion(cleanLocal,cleanIncoming,240)};
+    }
     if (key === "typero.progress.v1") {
+      const cap = window.TyperoAntiCheat?.MAX_NET_WPM ?? 450;
       const wins={...local.wins};
       for(const [id,value] of Object.entries(incoming.wins||{})) {
         if(Math.abs(value)>Math.abs(wins[id]||0))wins[id]=value;
       }
+      const peakIn = Math.min(cap, Math.max(0, Number(incoming.peak)||0));
+      const peakLocal = Math.min(cap, Math.max(0, Number(local.peak)||0));
       return { days:[...new Set([...(local.days||[]),...(incoming.days||[])])].sort(),
-        peak:Math.max(local.peak||0,incoming.peak||0),bestStreak:Math.max(local.bestStreak||0,incoming.bestStreak||0),
+        peak:Math.max(peakLocal,peakIn),bestStreak:Math.max(local.bestStreak||0,incoming.bestStreak||0),
         wins };
     }
     const combined={...local};
@@ -110,6 +145,8 @@
     return combined;
   }
   async function flushScores(access,owner) {
+    const mod = window.TyperoAntiCheat?.readModeration?.();
+    if (mod?.banned || mod?.lbOptOut) return;
     while (session?.user?.id === owner) {
       const pending=store.read(pendingKey,[]).find(score=>score.user_id===owner);
       if(!pending)return;
@@ -133,7 +170,9 @@
           const local=store.read(key,key===profileKey?{name:localName,updatedAt:0}:{});
           const next=(rows||[]).reduce((value,row)=>merge(key,value,row.state?.[key]),local);
           state[key]=next;
-          if(key===profileKey&&next.name!==localName)localStorage.setItem("typero.username",next.name);
+          if(key===profileKey&&next.name!==localName&&!store.read(modKey,{}).banned&&!window.TyperoAntiCheat?.isIdentifierBlocklisted?.(next.name)){
+            localStorage.setItem("typero.username",next.name);
+          }
           if (JSON.stringify(state[key])!==JSON.stringify(local)) store.write(key,state[key]);
         };
         if (key === courseKey && navigator.locks) await navigator.locks.request(courseKey, mergeLocal).catch(mergeLocal);
@@ -159,10 +198,14 @@
     },500);
   }
   function submitScore(result) {
-    if(!configured||!session||!result?.id||!Number.isFinite(result.wpm))return;
+    if(!configured||!session||!result?.id||!Number.isFinite(result.wpm)||result.invalidated)return;
+    const mod = window.TyperoAntiCheat?.readModeration?.();
+    if (mod?.banned || mod?.lbOptOut || (window.TyperoAntiCheat && !window.TyperoAntiCheat.isLeaderboardEligible?.())) return;
+    if(window.TyperoAntiCheat && !window.TyperoAntiCheat.isPlausibleScore(result.wpm, result.rawWpm, result.accuracy))return;
+    const cap=window.TyperoAntiCheat?.MAX_NET_WPM ?? 450;
     const name=(localStorage.getItem("typero.username")||"driver").trim().slice(0,24);
     const row={user_id:session.user.id,run_id:String(result.id),display_name:name,
-      wpm:Math.min(500,Math.max(0,Math.round(result.wpm))),
+      wpm:Math.min(cap,Math.max(0,Math.round(result.wpm))),
       accuracy:Math.min(100,Math.max(0,Math.round(result.accuracy))),mode:String(result.mode).slice(0,60)};
     store.write(pendingKey,[...store.read(pendingKey,[]).filter(score=>score.run_id!==row.run_id||score.user_id!==row.user_id),row].slice(-120));
     queueSync();
@@ -210,12 +253,25 @@
       close(){clearInterval(heartbeat);socket.close();}};
   }
   function mountAccount(dialog, edit) {
-    const profile=document.createElement("a");
-    profile.className="platform-button";profile.href=edit;profile.textContent="Change username";
+    const editButton = document.createElement("a");
+    const mod = window.TyperoAntiCheat?.readModeration?.();
+    editButton.className = "platform-button";
+    if (mod?.banned) {
+      editButton.setAttribute("aria-disabled", "true");
+      editButton.tabIndex = -1;
+      editButton.href = "#banned";
+      editButton.addEventListener("click", event => {
+        event.preventDefault();
+        setStatus(window.TyperoAntiCheat?.BANNED_RESET_MESSAGE || "Banned users cannot reset their account");
+      });
+    } else {
+      editButton.href = edit;
+    }
+    editButton.textContent = "Change username";
     const notice=document.createElement("p");
     notice.id="typero-cloud-status";notice.setAttribute("role","status");
     notice.textContent=status||(!configured?"Local profile. Cloud Sync is available when Supabase is configured.":"Sign in to sync your progress.");
-    dialog.append(notice,profile);
+    dialog.append(notice,editButton);
     if(!configured)return;
     const buttons=document.createElement("div");buttons.className="practice-toolbar";
     function action(label, handler) {

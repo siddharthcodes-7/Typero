@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { GlassTabs } from '@/components/liquid-glass'
+import { useAuth } from '@/context/AuthContext'
 import { useTyperoTheme } from '@/context/ThemeContext'
 import {
   CustomTextDialog,
@@ -8,6 +9,7 @@ import {
 } from '@/components/monkey/MonkeyDialogs'
 import { MonkeyKeyboard, normalizeKeyId } from '@/components/monkey/MonkeyKeyboard'
 import { TypeCommandPalette, TypingSettings } from '@/components/monkey/TypingSettings'
+import { AntiCheatSession, BOT_SAVE_FAILED_MESSAGE, isBulkInputInjection, isTrustedInputEvent } from '@/lib/antiCheat'
 import { playTypeSound, unlockTypeAudio } from '@/lib/typeAudio'
 import { prepareWords, stripAccents } from '@/lib/typingText'
 import {
@@ -175,6 +177,7 @@ function RestartIcon() {
 
 export function MonkeyTypePage() {
   const { theme } = useTyperoTheme()
+  const { user, submitVerifiedResult } = useAuth()
   const [preferences, setPreferences] = useState(readTypingPreferences)
   const { mode, duration: durationSeconds, wordCount, quoteGroup, punctuation, numbers, language: languageId,
     customText, britishEnglish, lazyMode, tapeMode, showAllLines, fontSize, readAhead, readAheadLead } = preferences
@@ -234,6 +237,7 @@ export function MonkeyTypePage() {
   const buildId = useRef(0)
   const playedWarning = useRef(false)
   const resumeTypingClock = useRef<number | null>(null)
+  const antiCheatRef = useRef<AntiCheatSession>(new AntiCheatSession())
 
   const engineRef = useRef<EngineState>({
     phase: 'idle',
@@ -266,6 +270,7 @@ export function MonkeyTypePage() {
 
   const resetEngine = useCallback((nextWords: string[], quote: MonkeyQuote | null) => {
     wordsRef.current = nextWords
+    antiCheatRef.current.dispose()
     setWords(nextWords)
     setActiveQuote(quote)
     lastSecondRecordedRef.current = -1
@@ -359,11 +364,39 @@ export function MonkeyTypePage() {
       eng.phase = 'done'
 
       const stats = computeStats(eng, wordsRef.current, mode, elapsedMs, includeFinalWord)
-      const failure = reason ?? (
-        preferences.minWpm === 'custom' && stats.wpm < preferences.minWpmValue ? `Minimum speed was ${preferences.minWpmValue} WPM.` :
-        preferences.minAccuracy === 'custom' && stats.accuracy < preferences.minAccuracyValue
-          ? `Minimum accuracy was ${preferences.minAccuracyValue}%.` : undefined
-      )
+      const typedTotal = stats.chars.correct + stats.chars.incorrect + stats.chars.extra
+      const modifierNotes = [punctuation ? 'punctuation' : '', numbers ? 'numbers' : ''].filter(Boolean).join(' · ')
+      let testType = `${mode}`
+      if (mode === 'time') testType = `time ${durationSeconds === 0 ? '∞' : durationSeconds + 's'} · ${languageMeta.label}${modifierNotes ? ' · ' + modifierNotes : ''}`
+      else if (mode === 'words') testType = `words ${wordCount} · ${languageMeta.label}${modifierNotes ? ' · ' + modifierNotes : ''}`
+      else if (mode === 'quote') testType = `quote ${quoteGroup} · english`
+      else if (mode === 'zen') {
+        const zenWordsCount = eng.wordInputs.length + (eng.currentInput.length > 0 ? 1 : 0)
+        testType = `zen · ${zenWordsCount} words`
+      } else if (mode === 'custom') {
+        testType = `custom · ${wordsRef.current.length} words`
+      }
+
+      const verdict = antiCheatRef.current.evaluate({
+        mode: testType,
+        netWpm: stats.wpm,
+        rawWpm: stats.rawWpm,
+        accuracy: stats.accuracy,
+        elapsedMs,
+        charCount: typedTotal,
+        wordCount: Math.max(eng.wordIndex + (eng.currentInput ? 1 : 0), typedTotal / 5),
+        correctChars: stats.chars.correct,
+        incorrectChars: stats.chars.incorrect,
+        extraChars: stats.chars.extra,
+        expectedKeystrokes: eng.keystrokes,
+      })
+      const failure = !verdict.valid
+        ? undefined
+        : reason ?? (
+          preferences.minWpm === 'custom' && stats.wpm < preferences.minWpmValue ? `Minimum speed was ${preferences.minWpmValue} WPM.` :
+          preferences.minAccuracy === 'custom' && stats.accuracy < preferences.minAccuracyValue
+            ? `Minimum accuracy was ${preferences.minAccuracyValue}%.` : undefined
+        )
       const finalSec = Math.max(1, Math.round(elapsedMs / 1000))
       const lastPoint = eng.points[eng.points.length - 1]
       const points: MonkeySamplePoint[] =
@@ -379,21 +412,12 @@ export function MonkeyTypePage() {
         ? window.TyperoAnalytics.consistency(points)
         : 100
 
-      const modifierNotes = [punctuation ? 'punctuation' : '', numbers ? 'numbers' : ''].filter(Boolean).join(' · ')
-      let testType = `${mode}`
-      if (mode === 'time') testType = `time ${durationSeconds === 0 ? '∞' : durationSeconds + 's'} · ${languageMeta.label}${modifierNotes ? ' · ' + modifierNotes : ''}`
-      else if (mode === 'words') testType = `words ${wordCount} · ${languageMeta.label}${modifierNotes ? ' · ' + modifierNotes : ''}`
-      else if (mode === 'quote') testType = `quote ${quoteGroup} · english`
-      else if (mode === 'zen') {
-        const zenWordsCount = eng.wordInputs.length + (eng.currentInput.length > 0 ? 1 : 0)
-        testType = `zen · ${zenWordsCount} words`
-      } else if (mode === 'custom') {
-        testType = `custom · ${wordsRef.current.length} words`
-      }
-
-      if (!failure) {
+      const runId = `monkey-${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`
+      if (!verdict.valid) {
+        if (!user) window.TyperoFeedback?.(verdict.message || BOT_SAVE_FAILED_MESSAGE)
+      } else if (!failure) {
         const recorded = window.TyperoProgress.record({
-          id: `monkey-${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
+          id: runId,
           wpm: Math.round(stats.wpm),
           rawWpm: Math.round(stats.rawWpm),
           accuracy: Math.round(stats.accuracy),
@@ -402,6 +426,27 @@ export function MonkeyTypePage() {
           mode: testType,
         })
         if (eng.telemetry) window.TyperoAnalytics.finish(eng.telemetry, recorded)
+      }
+
+      if (user && !failure) {
+        void submitVerifiedResult({
+          runId,
+          mode: 'type',
+          submode: testType,
+          durationMs: Math.round(elapsedMs),
+          correctChars: stats.chars.correct,
+          incorrectChars: stats.chars.incorrect,
+          extraChars: stats.chars.extra,
+          typedChars: typedTotal,
+          consistency,
+          chars: `${stats.chars.correct}/${stats.chars.incorrect}/${stats.chars.extra}/${stats.chars.missed}`,
+          wordCount: Math.max(eng.wordIndex + (eng.currentInput ? 1 : 0), typedTotal / 5),
+          expectedKeystrokes: eng.keystrokes,
+          wpm: Math.round(stats.wpm),
+          rawWpm: Math.round(stats.rawWpm),
+          accuracy: Math.round(stats.accuracy),
+          telemetry: verdict.telemetry,
+        })
       }
 
       setPhase('done')
@@ -418,10 +463,12 @@ export function MonkeyTypePage() {
         quoteSource: activeQuote?.source,
         points,
         failure,
+        invalidated: !verdict.valid,
+        invalidReason: !verdict.valid ? verdict.message || BOT_SAVE_FAILED_MESSAGE : undefined,
       })
     },
     [mode, durationSeconds, wordCount, quoteGroup, punctuation, numbers, languageMeta.label, activeQuote,
-      preferences.minWpm, preferences.minWpmValue, preferences.minAccuracy, preferences.minAccuracyValue],
+      preferences.minWpm, preferences.minWpmValue, preferences.minAccuracy, preferences.minAccuracyValue, user, submitVerifiedResult],
   )
 
   useLayoutEffect(() => {
@@ -659,6 +706,7 @@ export function MonkeyTypePage() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (!isTrustedInputEvent(event)) return
       if (dialogOpen || event.defaultPrevented || event.isComposing || document.querySelector('[data-typero-overlay][data-open], dialog[open]')) return
       const activeEl = document.activeElement as HTMLElement | null
       const targetEl = event.target as HTMLElement | null
@@ -727,18 +775,29 @@ export function MonkeyTypePage() {
 
       if (event.key === 'Backspace') {
         event.preventDefault()
+        antiCheatRef.current.recordKeyDown(event)
         applyBackspace(event.ctrlKey || event.metaKey || event.altKey)
         return
       }
 
       if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault()
+        if (engineRef.current.phase === 'idle' && event.key === ' ' && !preferences.strictSpace && mode !== 'zen') return
+        antiCheatRef.current.recordKeyDown(event)
         applyPrintableKey(event.key)
       }
     }
 
+    function onKeyUp(event: KeyboardEvent) {
+      if (isTrustedInputEvent(event)) antiCheatRef.current.recordKeyUp(event)
+    }
+
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+    }
   }, [dialogOpen, restart, tabPrimed, mode, durationSeconds, buildFreshTest, clearRunTimers, completeTest, applyBackspace, applyPrintableKey])
 
   useEffect(() => {
@@ -1146,6 +1205,11 @@ export function MonkeyTypePage() {
               } as CSSProperties}
               onClick={() => viewportRef.current?.focus({preventScroll: true})}
               onFocus={() => setFocused(true)}
+              onPaste={e => e.preventDefault()}
+              onDrop={e => e.preventDefault()}
+              onBeforeInput={e => {
+                if (isBulkInputInjection(e.nativeEvent as InputEvent)) e.preventDefault()
+              }}
             >
               {loading && <p role="status" className="monkey-loading">Loading word list…</p>}
               {capsLock && preferences.capsLockWarning && <p role="status" className="monkey-caps-warning">Caps Lock is on</p>}

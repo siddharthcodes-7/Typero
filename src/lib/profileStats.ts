@@ -1,5 +1,7 @@
+import { escapeCsvFormula, isPlausibleScore, readModerationState, sanitizeUsername, verifyStorageRaw, type ModerationState } from '@/lib/antiCheat'
 import { summarizeUnit, type CourseProgress } from '@/lib/courseProgress'
 import { readName, type Achievement, type Reward } from '@/lib/runtime'
+import type { CloudTypingResult } from '@/context/AuthContext'
 
 export type ProfileMode = 'type' | 'code' | 'race' | 'learn'
 export type ModeFilter = 'all' | ProfileMode
@@ -104,6 +106,7 @@ export interface ProfileSnapshot {
   learnStats: LearnSummaryStats
   sessions: ProfileSession[]
   legacyDays: string[]
+  moderation: ModerationState
 }
 
 export const TIME_BUCKETS = [15, 30, 60, 120] as const
@@ -137,7 +140,9 @@ interface RaceHistoryRow {
 function readJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T) : fallback
+    if (!raw) return fallback
+    if (!verifyStorageRaw(key, raw)) return fallback
+    return JSON.parse(raw) as T
   } catch {
     return fallback
   }
@@ -267,7 +272,11 @@ export function formatDurationHms(ms: number): string {
   return [hrs, mins, secs].map(n => String(n).padStart(2, '0')).join(':')
 }
 
-export function buildProfileSnapshot(curriculumLoaded: boolean): ProfileSnapshot {
+export function buildProfileSnapshot(
+  curriculumLoaded: boolean,
+  cloudResults: CloudTypingResult[] = [],
+  cloudModeration?: Partial<ModerationState>,
+): ProfileSnapshot {
   const progressObj = window.TyperoProgress?.read<{
     peak?: number
     days?: string[]
@@ -282,10 +291,10 @@ export function buildProfileSnapshot(curriculumLoaded: boolean): ProfileSnapshot
   const courseSaved = readJson<CourseProgress>('typero.course.v1', {})
   const raceHistory = readJson<RaceHistoryRow[]>('typero.race.history', [])
 
-  const username = readName() || profileSaved.name || 'driver'
+  const username = sanitizeUsername(readName() || profileSaved.name, 'driver') || 'driver'
   const rawTelemetry = Array.isArray(telemetrySaved.runs) ? telemetrySaved.runs : []
   const raceRowById = new Map<string, RaceHistoryRow>()
-  const ownRaces = raceHistory.filter(row => row && typeof row.date === 'number')
+  const ownRaces = raceHistory.filter(row => row && typeof row.date === 'number' && isPlausibleScore(row.wpm, undefined, row.accuracy))
   for (const r of ownRaces) {
     raceRowById.set(`${r.race}-${r.player}`, r)
   }
@@ -295,7 +304,7 @@ export function buildProfileSnapshot(curriculumLoaded: boolean): ProfileSnapshot
   const seenTimestamps = new Set<number>()
 
   for (const run of rawTelemetry) {
-    if (!run || !run.id) continue
+    if (!run || !run.id || !isPlausibleScore(run.wpm, run.rawWpm, run.accuracy)) continue
     const wpm = Math.max(0, Math.round(toFinite(run.wpm)))
     const accuracy = Math.max(0, Math.min(100, Math.round(toFinite(run.accuracy, 100))))
     const consistency = Math.max(0, Math.min(100, Math.round(toFinite(run.consistency, 100))))
@@ -344,7 +353,7 @@ export function buildProfileSnapshot(curriculumLoaded: boolean): ProfileSnapshot
   for (const [unitId, unitData] of Object.entries(courseSaved)) {
     const attempts = Array.isArray(unitData?.attempts) ? unitData.attempts : []
     for (const att of attempts) {
-      if (!att || typeof att.wpm !== 'number') continue
+      if (!att || typeof att.wpm !== 'number' || !isPlausibleScore(att.wpm, undefined, att.accuracy)) continue
       const attDate = Math.round(toFinite(att.time, Date.now()))
       const existing = normalized.find(
         s => s.id === att.id || (s.mode === 'learn' && Math.abs(s.date - attDate) < 3500 && s.wpm === Math.round(att.wpm)),
@@ -405,6 +414,34 @@ export function buildProfileSnapshot(curriculumLoaded: boolean): ProfileSnapshot
       isPb: false,
       place: r.place,
       dnf: r.dnf,
+    })
+  }
+
+  // Merge verified Supabase cloud typing_results when signed in without duplicating local telemetry
+  for (const cr of cloudResults) {
+    if (!cr || !isPlausibleScore(cr.wpm, cr.raw_wpm, cr.accuracy)) continue
+    const crDate = Date.parse(cr.created_at) || Date.now()
+    if (seenIds.has(cr.id)) continue
+    const approxDup = normalized.some(
+      s => Math.abs(s.date - crDate) < 4000 && Math.round(s.wpm) === Math.round(Number(cr.wpm)),
+    )
+    if (approxDup) continue
+    seenIds.add(cr.id)
+    const cls = classifyModeLabel(`${cr.mode} ${cr.submode}`)
+    normalized.push({
+      id: cr.id,
+      mode: (['type', 'code', 'race', 'learn'].includes(cr.mode) ? cr.mode : cls.mode) as ProfileMode,
+      submode: cr.submode || cls.submode,
+      details: cr.submode || cls.details,
+      pbKey: `${cr.mode}:${cr.submode}`,
+      wpm: Math.round(Number(cr.wpm)),
+      rawWpm: Math.round(Number(cr.raw_wpm)),
+      accuracy: Math.min(100, Math.max(0, Math.round(Number(cr.accuracy)))),
+      consistency: Math.min(100, Math.max(0, Math.round(Number(cr.consistency) || 100))),
+      durationMs: Math.max(1000, Math.round(Number(cr.duration_ms) || 15000)),
+      charsText: cr.chars || '—',
+      date: crDate,
+      isPb: Boolean(cr.is_pb),
     })
   }
 
@@ -524,6 +561,19 @@ export function buildProfileSnapshot(curriculumLoaded: boolean): ProfileSnapshot
   ].filter((t): t is number => typeof t === 'number' && Number.isFinite(t) && t > 0)
   const joinedAt = joinedCandidates.length ? Math.min(...joinedCandidates) : Date.now()
 
+  const localMod = readModerationState()
+  const mergedMod: ModerationState = {
+    banned: Boolean(localMod.banned || cloudModeration?.banned),
+    banReason: cloudModeration?.banReason ?? localMod.banReason,
+    bannedAt: cloudModeration?.bannedAt ?? localMod.bannedAt,
+    lbOptOut: Boolean(localMod.lbOptOut || cloudModeration?.lbOptOut),
+    anticheatStrikes:
+      (cloudModeration?.anticheatStrikes?.logs?.length ?? 0) >= localMod.anticheatStrikes.logs.length &&
+      cloudModeration?.anticheatStrikes
+        ? cloudModeration.anticheatStrikes
+        : localMod.anticheatStrikes,
+  }
+
   return {
     username,
     joinedAt,
@@ -544,6 +594,7 @@ export function buildProfileSnapshot(curriculumLoaded: boolean): ProfileSnapshot
     learnStats,
     sessions,
     legacyDays: Array.isArray(progressObj.days) ? progressObj.days : [],
+    moderation: mergedMod,
   }
 }
 
@@ -767,8 +818,7 @@ export function buildHeatmapGrid(
 }
 
 function csvCell(val: string | number): string {
-  const s = String(val)
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  return escapeCsvFormula(val)
 }
 
 export function buildSessionsCsv(sessions: ProfileSession[]): string {

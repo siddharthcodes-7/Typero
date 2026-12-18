@@ -1,5 +1,6 @@
 import { GlassModal } from '@/components/layout/GlassModal'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
+import { SupercarSvg } from '@/components/race/SupercarSvg'
 import { useSaveRevision } from '@/lib/controls'
 
 const garageKeys = ['typero.garage.v1', 'typero.progress.v1']
@@ -25,8 +26,7 @@ export function GarageModal({ open, setOpen }: {open: boolean; setOpen: (open: b
             window.TyperoFeedback?.(item.label + ' equipped')
           }}>
             {group === 'car'
-              ? <span className="reward-car-preview" style={{color: item.color}} aria-hidden="true"
-                  dangerouslySetInnerHTML={{__html: window.TyperoSupercar}} />
+              ? <SupercarSvg className="reward-car-preview" color={item.color} />
               : <span className="reward-swatch" style={{backgroundColor: item.color}} aria-hidden="true" />}
             <span>{item.label}<small>{equipped ? 'Equipped' : unlocked ? 'Equip' : item.rule}</small></span>
           </button>

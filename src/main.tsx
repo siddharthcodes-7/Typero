@@ -1,6 +1,8 @@
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { installAntiCheatBridge } from '@/lib/antiCheat'
 import { getRoute, readName, welcomeDestination, welcomeURL } from '@/lib/runtime'
+installAntiCheatBridge()
 import '../files/js/progression.js'
 import '../files/js/cloud-config.js'
 import '../files/js/cloud-sync.js'

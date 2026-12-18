@@ -1,3 +1,4 @@
+import { isPlausibleScore, readModerationState, signStorageKey, verifyStorageRaw } from '@/lib/antiCheat'
 import type { Result, Unit } from '@/lib/runtime'
 
 export const courseKey = 'typero.course.v1'
@@ -27,7 +28,7 @@ export function summarizeUnit(unit: Unit, saved?: SavedUnit) {
   let totalTime = 0
   for (const attempt of Array.isArray(saved?.attempts) ? saved.attempts : []) {
     if (!attempt || !Number.isInteger(attempt.task) || !tasks[attempt.task] ||
-        !Number.isFinite(attempt.accuracy) || !Number.isFinite(attempt.wpm) || !Number.isFinite(attempt.ms)) continue
+        !isPlausibleScore(attempt.wpm, attempt.rawWpm, attempt.accuracy) || !Number.isFinite(attempt.ms)) continue
     const task = tasks[attempt.task]
     const best = task.best
     task.complete = true
@@ -56,8 +57,16 @@ export function recordCourseTask(unit: Unit, task: number, result: Result) {
 }
 
 function saveCourseAttempt(unit: Unit, task: number, result: Result) {
+  if (result.invalidated || readModerationState().banned || !isPlausibleScore(result.wpm, result.rawWpm, result.accuracy)) {
+    const attempt = { ...result, time: Date.now(), task, stars: starsFor(result.accuracy) }
+    return { attempt, improved: false }
+  }
   const store = window.TyperoProgress
-  const saved = store.read<CourseProgress>(courseKey, {})
+  let saved = store.read<CourseProgress>(courseKey, {})
+  try {
+    const raw = localStorage.getItem(courseKey)
+    if (raw && !verifyStorageRaw(courseKey, raw)) saved = {}
+  } catch {}
   const previous = saved[unit.id]
   const history = Array.isArray(previous?.attempts) ? previous.attempts : []
   const retries = history.filter(attempt => attempt?.task === task)
@@ -73,6 +82,8 @@ function saveCourseAttempt(unit: Unit, task: number, result: Result) {
     attempts: [attempt, ...history.filter(item => item?.id !== result.id)],
   }
   next.completed = summarizeUnit(unit, next).completed
-  store.write(courseKey, { ...saved, [unit.id]: next })
+  const nextCourse = { ...saved, [unit.id]: next }
+  store.write(courseKey, nextCourse)
+  signStorageKey(courseKey, nextCourse)
   return { attempt, improved }
 }

@@ -298,7 +298,8 @@
     scrollLeft = 0;
     lesson.dataset.free = String(isFree);
     const tokens = isFree ? tokenizeCode(text, language) : [];
-    lessonRun = { start:0, keys:0, hits:0, done:false, telemetry:TyperoAnalytics.session() };
+    lessonRun?.antiCheat?.dispose?.();
+    lessonRun = { start:0, keys:0, hits:0, done:false, telemetry:TyperoAnalytics.session(), antiCheat:window.TyperoAntiCheat?.createSession?.() || null };
     const wrapper = document.createElement("div");
     wrapper.className = "practice-lines";
     let charIdx = 0;
@@ -440,6 +441,7 @@
   }
 
   function practice(event) {
+    if (window.TyperoAntiCheat && !window.TyperoAntiCheat.isTrusted(event)) return;
     const active = document.activeElement;
     if (event.ctrlKey || event.metaKey || event.altKey || document.querySelector("dialog[open], [data-typero-overlay]") ||
         document.getElementById("practice-view").hidden ||
@@ -462,6 +464,7 @@
     if (event.key === "Backspace") {
       event.preventDefault();
       if (lessonRun.done) return;
+      lessonRun.antiCheat?.recordKeyDown(event);
       editingKey = keys.get("Backspace");
       if (!event.repeat) pressKeys(editingKey);
       if (position) moveTo(position - 1);
@@ -482,6 +485,7 @@
     const typed = event.key === "Enter" ? "\n" : event.key === "Tab" ? "\t" : event.key;
     if (typed.length !== 1) return;
     event.preventDefault();
+    lessonRun.antiCheat?.recordKeyDown(event);
     const correct = indent || typed === text[position];
     if (!lessonRun.start) {
       lessonRun.start = performance.now();
@@ -515,20 +519,69 @@
     }
     if (position === text.length && !lessonRun.done) {
       lessonRun.done = true;
-      const result={id:crypto.randomUUID?.() || Date.now().toString(36), wpm, accuracy, ms:elapsed, mode:"Hand Gesture"};
+      const rawWpm = Math.round(lessonRun.keys * 12000 / Math.max(1000, elapsed));
+      const verdict = lessonRun.antiCheat ? lessonRun.antiCheat.evaluate({
+        mode: "learn · hand-gesture", netWpm: wpm, rawWpm, accuracy, elapsedMs: elapsed, charCount: text.length, expectedKeystrokes: lessonRun.keys
+      }) : { valid: true };
+      const msg = verdict.message || window.TyperoAntiCheat?.BOT_SAVE_FAILED_MESSAGE || "Failed to save result: possible bot detected";
+      const result={id:crypto.randomUUID?.() || Date.now().toString(36), wpm, accuracy, rawWpm, ms:elapsed, mode:"Hand Gesture",
+        invalidated: !verdict.valid, invalidReason: verdict.valid ? undefined : msg};
+      if (!verdict.valid) {
+        window.TyperoFeedback?.(msg);
+        if (verdict.telemetry && verdict.reason !== "account_banned") {
+          window.TyperoCloudSubmit?.({
+            mode: "learn",
+            submode: "hand-gesture",
+            durationMs: Math.max(100, Math.round(elapsed)),
+            correctChars: lessonRun.hits,
+            incorrectChars: Math.max(0, lessonRun.keys - lessonRun.hits),
+            typedChars: lessonRun.keys,
+            expectedKeystrokes: lessonRun.keys,
+            wpm,
+            rawWpm,
+            accuracy,
+            telemetry: verdict.telemetry,
+          });
+        }
+        if (courseTask) courseTask(result);
+        else document.getElementById("course-live").textContent = msg;
+        return;
+      }
       TyperoAnalytics.finish(lessonRun.telemetry,result);
+      if (verdict.telemetry) {
+        window.TyperoCloudSubmit?.({
+          runId: result.id,
+          mode: "learn",
+          submode: courseTask ? "course" : "hand-gesture",
+          durationMs: Math.max(100, Math.round(elapsed)),
+          correctChars: lessonRun.hits,
+          incorrectChars: Math.max(0, lessonRun.keys - lessonRun.hits),
+          typedChars: lessonRun.keys,
+          expectedKeystrokes: lessonRun.keys,
+          wpm,
+          rawWpm,
+          accuracy,
+          telemetry: verdict.telemetry,
+        });
+      }
       if (courseTask) courseTask(result);
       else TyperoProgress.record(result);
     }
   }
 
   document.addEventListener("keydown", practice);
+  for (const evt of ["paste", "drop", "beforeinput"]) {
+    lesson?.addEventListener(evt, e => e.preventDefault());
+  }
   function releaseEditingKey() {
     if (!editingKey) return;
     editingKey = null;
     pose();
   }
   document.addEventListener("keyup", event => {
+    if (!window.TyperoAntiCheat || window.TyperoAntiCheat.isTrusted(event)) {
+      lessonRun?.antiCheat?.recordKeyUp(event);
+    }
     if (event.key === "Backspace") releaseEditingKey();
   });
   window.addEventListener("blur", releaseEditingKey);

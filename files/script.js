@@ -339,6 +339,7 @@ function renderLoadingState() {
 }
 
 function startRun(target, targetVal) {
+  st?.antiCheat?.dispose?.();
   lastTarget = target;
   const n = target.code.length;
   const bracketStack = [];
@@ -346,6 +347,7 @@ function startRun(target, targetVal) {
   st = {
     mode: currentMode,
     telemetry: TyperoAnalytics.session(),
+    antiCheat: window.TyperoAntiCheat?.createSession?.() || null,
     target: targetVal,
     title: target.title,
     lastTitle: target.lastTitle,
@@ -590,6 +592,15 @@ function finish(timedOut = false) {
 
   const s = getStats();
   updateStats();
+  const verdict = st.antiCheat ? st.antiCheat.evaluate({
+    mode: currentLang + " · " + currentMode,
+    netWpm: s.net,
+    rawWpm: s.raw,
+    accuracy: s.acc,
+    elapsedMs: s.secs * 1000,
+    charCount: st.keys,
+    expectedKeystrokes: st.keys,
+  }) : { valid: true };
   if (st.samples.length === 0 || s.secs >= 1.5) st.samples.push(s.net);
   if (window.TyperoUI) {
     window.TyperoUI.onNext = () => nextProblem();
@@ -604,6 +615,30 @@ function finish(timedOut = false) {
       samples: st.samples,
     });
   }
+  if (!verdict.valid) {
+    const warn = document.createElement("p");
+    warn.className = "anticheat-banner";
+    warn.setAttribute("role", "alert");
+    warn.textContent = verdict.message || window.TyperoAntiCheat?.BOT_SAVE_FAILED_MESSAGE || "Failed to save result: possible bot detected";
+    window.TyperoFeedback?.(warn.textContent);
+    if (verdict.telemetry && verdict.reason !== "account_banned") {
+      window.TyperoCloudSubmit?.({
+        mode: "practice",
+        submode: currentLang + " · " + currentMode,
+        durationMs: Math.max(100, Math.round(s.secs * 1000)),
+        correctChars: st.hits,
+        incorrectChars: Math.max(0, st.keys - st.hits),
+        typedChars: st.keys,
+        expectedKeystrokes: st.keys,
+        wpm: s.net,
+        rawWpm: s.raw,
+        accuracy: s.acc,
+        telemetry: verdict.telemetry,
+      });
+    }
+    $("results")?.prepend(warn);
+    return;
+  }
   const id = crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
   const result = TyperoProgress.record({
     id,
@@ -617,6 +652,23 @@ function finish(timedOut = false) {
   if (result.pb) window.TyperoFeedback?.("Personal best · " + result.wpm + " WPM");
   const report = TyperoAnalytics.finish(st.telemetry,result);
   TyperoCloud?.submitScore(report);
+  if (verdict.telemetry) {
+    window.TyperoCloudSubmit?.({
+      runId: id,
+      mode: "practice",
+      submode: currentLang + " · " + currentMode,
+      durationMs: Math.max(100, Math.round(s.secs * 1000)),
+      correctChars: st.hits,
+      incorrectChars: Math.max(0, st.keys - st.hits),
+      typedChars: st.keys,
+      consistency: report?.consistency,
+      expectedKeystrokes: st.keys,
+      wpm: s.net,
+      rawWpm: s.raw,
+      accuracy: s.acc,
+      telemetry: verdict.telemetry,
+    });
+  }
   const actions = document.createElement("div");
   actions.className = "practice-toolbar";
   const analytics = document.createElement("a");
@@ -725,6 +777,7 @@ customModal.addEventListener("click", (e) => {
 $("restart").addEventListener("click", () => { document.activeElement?.blur(); reset(false); });
 
 document.addEventListener("keydown", (e) => {
+  if (window.TyperoAntiCheat && !window.TyperoAntiCheat.isTrusted(e)) return;
   const active = document.activeElement;
   if (!customModal.hidden) {
     if (e.key === "Escape") {
@@ -749,12 +802,23 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === " ") e.preventDefault();   // no page scroll while typing
   if (e.ctrlKey || e.metaKey || e.altKey) return;             // keep browser shortcuts working
-  if (e.key === "Backspace") { e.preventDefault(); backspace(); return; }
+  if (e.key === "Backspace") { e.preventDefault(); st.antiCheat?.recordKeyDown(e); backspace(); return; }
   const ch = e.key === "Enter" ? "\n" : e.key.length === 1 ? e.key : null;
   if (ch === null) return;                                    // ignore Shift, arrows, etc.
   e.preventDefault();
+  st.antiCheat?.recordKeyDown(e);
   typeChar(ch);
 });
+
+document.addEventListener("keyup", (e) => {
+  if (st && !st.done && (!window.TyperoAntiCheat || window.TyperoAntiCheat.isTrusted(e))) {
+    st.antiCheat?.recordKeyUp(e);
+  }
+});
+
+for (const evt of ["paste", "drop", "beforeinput"]) {
+  codeEl?.addEventListener(evt, (e) => e.preventDefault());
+}
 
 document.addEventListener("DOMContentLoaded", () => {
   if (window.TyperoUI) {

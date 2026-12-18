@@ -1,7 +1,12 @@
-# Brainstorm — Type Stage Width, Borderless Canvas, Centered Tape & Read Ahead Fixes
+# Brainstorm: Optional Google Login, Cloud Progress Sync & Server-Side Anti-Cheat
 
-## Goals
-1. Strip all borders, outlines, rings, shadows, and card fills around `.monkey-viewport-wrap` across Normal, Tape, and Read Ahead modes (including `:focus-visible`).
-2. Expand `.monkey-page` to `w-[92vw] max-w-[1280px] mx-auto`, raise default `fontSize` to `32px`, use `line-height: 1.65`, and `column-gap: 0.55em` so 7–9 words fit per line across 3 clean lines on desktop.
-3. Center Tape Mode and Read Ahead Mode horizontally at `tapeMargin` (default `50%`), translating right-to-left seamlessly with signed transform offsets and soft `12% / 88%` horizontal CSS edge fades.
-4. Keep Word 1 uncovered (`wordIndex === 0`) in Read Ahead Mode; begin masking on Word 2 (`wordIndex >= 1`) with a flat, minimal rectangular mask (`1.15em` tall, `3px` radius, `px-1`, `2px #ff375f` flush vertical bar).
+## Objectives
+- Add optional Google OAuth authentication via `@supabase/supabase-js` while keeping **Guest Mode (`localStorage`) as the zero-friction default** with no login wall.
+- Create `supabase/schema.sql` (`profiles`, `typing_results`, `blocklist`) with strict column/table RLS and Postgres triggers blocking self-unbanning or direct `typing_results` inserts.
+- Implement `AuthContext` (`src/context/AuthContext.tsx`) for Google Sign-In, clean Sign-Out back to Guest Mode, first-sign-in Guest-to-Cloud merge (settings, theme, Learn stars/tasks, Ngram settings, Garage, moderation), debounced cloud sync, and `/profile` cloud `typing_results` hydration.
+- Upgrade `api/submit-result.ts` & `api/account.ts` to authenticate Supabase JWTs with `SUPABASE_SERVICE_ROLE_KEY`, verify `profiles` + `blocklist`, recompute WPM/accuracy server-side, run `validateResult`/`detectBot`, escalate strikes/bans/blocklist, compute `is_pb`, and insert verified `typing_results`.
+- Style Navbar avatar badge, Account `"Continue with Google"` button + sync status + `lbOptOut` toggle + `Sign Out` cleanly in Obsidian Dark & Aveno Light Liquid Glass without editing `src/components/liquid-glass/`.
+
+## Compatibility & Hygiene Risks
+- `.gitignore` currently lists `.env*`, which would accidentally ignore `.env.example`; add `!.env.example` right after `.env*` while keeping `.env` and `.env.local` ignored in both `.gitignore` and `.vercelignore`.
+- Existing Playwright Test 12 mocks `window.TYPERO_SUPABASE` and expects legacy `window.TyperoCloud` `"Sign in with GitHub"` when `window.TyperoCloud.configured` is true in that fixture; keep that legacy slot conditionally rendered when `window.TyperoCloud?.configured` alongside the primary Google Login Liquid Glass controls so zero tests regress.

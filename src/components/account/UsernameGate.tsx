@@ -3,6 +3,7 @@ import { GlassActionButton, GlassBadge, GlassButton } from '@/components/liquid-
 import { GlassCard } from '@/components/liquid-glass/glass-card'
 import { Brand } from '@/components/layout/AppShell'
 import { useTyperoTheme } from '@/context/ThemeContext'
+import { BANNED_RESET_MESSAGE, canUseUsername, readModerationState } from '@/lib/antiCheat'
 import { readName, welcomeDestination } from '@/lib/runtime'
 
 const demoCode = 'def next_key(queue):\n    for key in queue:\n        yield key'
@@ -41,14 +42,16 @@ function TypingPreview() {
 export function UsernameGate() {
   const saved = readName()
   const editing = new URLSearchParams(location.search).get('edit') === '1' && Boolean(saved)
+  const moderation = readModerationState()
   const [value, setValue] = useState(editing ? saved : '')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(moderation.banned && editing ? BANNED_RESET_MESSAGE : '')
   const {theme, setTheme} = useTyperoTheme()
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const name = value.trim().replace(/^@+/, '')
-    if (!/^[a-z0-9._-]{2,24}$/i.test(name)) {
-      setError('Enter 2–24 letters, numbers, dots, underscores or hyphens.')
+    const check = canUseUsername(name)
+    if (!check.ok) {
+      setError(check.error ?? 'Enter 2–24 letters, numbers, dots, underscores or hyphens.')
       document.getElementById('username-input')?.focus()
       return
     }

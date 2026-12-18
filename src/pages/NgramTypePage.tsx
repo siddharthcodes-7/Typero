@@ -14,6 +14,7 @@ import {
   type NgramScope,
   type NgramSource,
 } from '@/data/ngrams'
+import { AntiCheatSession, BOT_SAVE_FAILED_MESSAGE, clampCustomInputText, isBulkInputInjection, isTrustedInputEvent } from '@/lib/antiCheat'
 import { hrefs } from '@/lib/runtime'
 import { playTypeSound, unlockTypeAudio } from '@/lib/typeAudio'
 
@@ -167,7 +168,7 @@ export function NgramTypePage() {
   const [activeTimerSeconds, setActiveTimerSeconds] = useState(0)
   const [wpms, setWpms] = useState<number[]>([])
   const [lastResult, setLastResult] = useState<{ wpm: number; accuracy: number } | null>(null)
-  const [outcome, setOutcome] = useState<{ kind: 'pass' | 'fail'; message: string } | null>(null)
+  const [outcome, setOutcome] = useState<{ kind: 'pass' | 'fail' | 'invalid'; message: string } | null>(null)
   const [customModalOpen, setCustomModalOpen] = useState(false)
   const [customDraft, setCustomDraft] = useState(settings.customText)
   const [customError, setCustomError] = useState('')
@@ -179,11 +180,15 @@ export function NgramTypePage() {
   const outcomeTimerRef = useRef<number | null>(null)
   const startedRunRef = useRef(false)
   const hitsRef = useRef({ correct: 0, wrong: 0 })
+  const antiCheatRef = useRef<AntiCheatSession>(new AntiCheatSession())
 
   const currentLesson = lessons[lessonIndex] ?? lessons[0] ?? ''
 
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)) } catch {}
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+      window.dispatchEvent(new CustomEvent('typero:save', { detail: STORAGE_KEY }))
+    } catch {}
   }, [settings])
 
   const rebuildLessons = useCallback((next: NgramSettings) => {
@@ -201,6 +206,7 @@ export function NgramTypePage() {
     setHits({ correct: 0, wrong: 0 })
     setStartedAt(null)
     startedRunRef.current = false
+    antiCheatRef.current.dispose()
   }, [])
 
   const resetCurrentLesson = useCallback((clearBanner = true) => {
@@ -209,6 +215,7 @@ export function NgramTypePage() {
     setHits({ correct: 0, wrong: 0 })
     setStartedAt(null)
     startedRunRef.current = false
+    antiCheatRef.current.dispose()
     if (clearBanner) setOutcome(null)
   }, [])
 
@@ -230,12 +237,14 @@ export function NgramTypePage() {
     return () => window.clearInterval(timer)
   }, [startedAt])
 
-  const triggerOutcome = useCallback((kind: 'pass' | 'fail', message: string) => {
+  const triggerOutcome = useCallback((kind: 'pass' | 'fail' | 'invalid', message: string) => {
     if (outcomeTimerRef.current !== null) window.clearTimeout(outcomeTimerRef.current)
     setOutcome({ kind, message })
-    outcomeTimerRef.current = window.setTimeout(() => {
-      setOutcome(null)
-    }, kind === 'pass' ? 1800 : 3200)
+    if (kind !== 'invalid') {
+      outcomeTimerRef.current = window.setTimeout(() => {
+        setOutcome(null)
+      }, kind === 'pass' ? 1800 : 3200)
+    }
   }, [])
 
   useEffect(() => {
@@ -279,6 +288,7 @@ export function NgramTypePage() {
   // Keyboard engine for direct typing without an input box
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (!isTrustedInputEvent(event)) return
       if (customModalOpen || event.defaultPrevented || event.isComposing || document.querySelector('[data-typero-overlay][data-open], dialog[open]')) {
         return
       }
@@ -299,6 +309,7 @@ export function NgramTypePage() {
 
       if (event.key === 'Backspace') {
         event.preventDefault()
+        antiCheatRef.current.recordKeyDown(event)
         if (typed.length > 0) setTyped(prev => prev.slice(0, -1))
         return
       }
@@ -308,6 +319,8 @@ export function NgramTypePage() {
 
       // Ignore accidental space before the first character of the lesson
       if (typed.length === 0 && event.key === ' ') return
+
+      antiCheatRef.current.recordKeyDown(event)
 
       if (target && target.closest('button, a, [role="radio"], [role="switch"]')) {
         target.blur()
@@ -348,20 +361,72 @@ export function NgramTypePage() {
       const wpm = Math.round((currentLesson.length / 5) / (elapsedMs / 60000))
       const totalHits = nextHits.correct + nextHits.wrong
       const accuracy = totalHits > 0 ? Math.round((nextHits.correct / totalHits) * 100) : 100
+
+      const verdict = antiCheatRef.current.evaluate({
+        mode: `ngram · ${settings.source}`,
+        netWpm: wpm,
+        rawWpm: wpm,
+        accuracy,
+        elapsedMs,
+        charCount: currentLesson.length,
+        wordCount: currentLesson.split(/\s+/).length,
+        correctChars: nextHits.correct,
+        incorrectChars: nextHits.wrong,
+        expectedKeystrokes: totalHits,
+      })
+
+      if (!verdict.valid) {
+        const msg = verdict.message || BOT_SAVE_FAILED_MESSAGE
+        window.TyperoFeedback?.(msg)
+        triggerOutcome('invalid', msg)
+        if (verdict.reason !== 'account_banned') {
+          void window.TyperoCloudSubmit?.({
+            mode: 'ngram',
+            submode: settings.source,
+            durationMs: Math.round(elapsedMs),
+            correctChars: nextHits.correct,
+            incorrectChars: nextHits.wrong,
+            typedChars: totalHits,
+            expectedKeystrokes: totalHits,
+            wpm,
+            rawWpm: wpm,
+            accuracy,
+            telemetry: verdict.telemetry,
+          })
+        }
+        resetCurrentLesson(false)
+        return
+      }
+
       setLastResult({ wpm, accuracy })
 
       if (wpm >= settings.minWpm && accuracy >= settings.minAccuracy) {
+        const runId = `ngram-${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`
         if (settings.soundEnabled) playTypeSound('beep', 42)
         setWpms(prev => [...prev, wpm])
         triggerOutcome('pass', `Passed · ${wpm} WPM · ${accuracy}%`)
         window.TyperoProgress?.record?.({
-          id: `ngram-${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
+          id: runId,
           wpm,
           rawWpm: wpm,
           accuracy,
           ms: Math.round(elapsedMs),
           chars: { correct: nextHits.correct, incorrect: nextHits.wrong, extra: 0, missed: 0 },
           mode: `ngram · ${settings.source}`,
+        })
+        void window.TyperoCloudSubmit?.({
+          runId,
+          mode: 'ngram',
+          submode: settings.source,
+          durationMs: Math.round(elapsedMs),
+          correctChars: nextHits.correct,
+          incorrectChars: nextHits.wrong,
+          typedChars: totalHits,
+          expectedKeystrokes: totalHits,
+          wpm,
+          rawWpm: wpm,
+          accuracy,
+          telemetry: verdict.telemetry,
         })
 
         resetCurrentLesson(false)
@@ -380,8 +445,16 @@ export function NgramTypePage() {
       }
     }
 
+    function handleKeyUp(event: KeyboardEvent) {
+      if (isTrustedInputEvent(event)) antiCheatRef.current.recordKeyUp(event)
+    }
+
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    window.addEventListener('keyup', handleKeyUp)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keyup', handleKeyUp)
+    }
   }, [
     customModalOpen,
     typed,
@@ -425,7 +498,7 @@ export function NgramTypePage() {
 
   function submitCustomNgrams(event: FormEvent) {
     event.preventDefault()
-    const tokens = customDraft.trim().split(/\s+/).filter(Boolean)
+    const tokens = clampCustomInputText(customDraft).trim().split(/\s+/).filter(Boolean).slice(0, 500)
     if (!tokens.length) {
       setCustomError('Enter at least one space-separated ngram or word.')
       return
@@ -626,6 +699,11 @@ export function NgramTypePage() {
           role="region"
           aria-label="Ngram chunk prompt. Start typing directly on screen. Press Tab or Esc to reset."
           onClick={() => promptRef.current?.focus({ preventScroll: true })}
+          onPaste={e => e.preventDefault()}
+          onDrop={e => e.preventDefault()}
+          onBeforeInput={e => {
+            if (isBulkInputInjection(e.nativeEvent as InputEvent)) e.preventDefault()
+          }}
         >
           <div ref={charsWrapRef} className="ngram-chars-wrap font-mono-tabular">
             <i
@@ -670,9 +748,13 @@ export function NgramTypePage() {
         </div>
 
         <p
-          role="status"
+          role={outcome?.kind === 'invalid' ? 'alert' : 'status'}
           aria-live="polite"
-          className={`ngram-outcome-banner${outcome ? ` is-${outcome.kind}` : ''}`}
+          className={
+            outcome?.kind === 'invalid'
+              ? 'anticheat-banner'
+              : `ngram-outcome-banner${outcome ? ` is-${outcome.kind}` : ''}`
+          }
         >
           {outcome?.message ?? 'Type the chunks above directly — reach your WPM and accuracy targets to advance.'}
         </p>

@@ -4,14 +4,31 @@
   const progressKey = "typero.progress.v1";
   const garageKey = "typero.garage.v1";
   const statsKey = "typero.stats.v1";
+  const signedKeys = new Set([progressKey, garageKey, statsKey, "typero.telemetry.v1", "typero.course.v1", "typero.moderation.v1", "typero.blocklist.v1"]);
   const memory = new Map();
   function read(key, fallback) {
-    try { return JSON.parse(localStorage.getItem(key)) ?? memory.get(key) ?? fallback; }
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return memory.get(key) ?? fallback;
+      if (signedKeys.has(key) && window.TyperoAntiCheat && !window.TyperoAntiCheat.verifyStorageRaw(key, raw)) {
+        return memory.get(key) ?? fallback;
+      }
+      const parsed = JSON.parse(raw);
+      if (key === progressKey && parsed && typeof parsed === "object") {
+        const cap = window.TyperoAntiCheat?.MAX_NET_WPM ?? 450;
+        const peak = Number(parsed.peak) || 0;
+        return { ...parsed, peak: peak > cap || peak < 0 ? 0 : peak };
+      }
+      return parsed ?? memory.get(key) ?? fallback;
+    }
     catch { return memory.get(key) ?? fallback; }
   }
   function write(key, value) {
     memory.set(key, value);
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      if (signedKeys.has(key)) window.TyperoAntiCheat?.signStorage(key, value);
+    } catch {}
     window.dispatchEvent(new CustomEvent("typero:save", { detail: key }));
   }
   const dateKey = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()].join("-");
@@ -47,6 +64,10 @@
       wins: Object.values(saved.wins || {}).filter(value=>value>0).length };
   }
   function record(result) {
+    const mod = window.TyperoAntiCheat?.readModeration?.();
+    if (!result || result.invalidated || mod?.banned || (window.TyperoAntiCheat && !window.TyperoAntiCheat.isPlausibleScore(result.wpm, result.rawWpm, result.accuracy))) {
+      return {...result, pb: false, streak: getStats().streak};
+    }
     const saved = read(progressKey, {});
     const today = new Date();
     const days = new Set(Array.isArray(saved.days) ? saved.days : []);
@@ -58,6 +79,7 @@
     return {...result, pb, streak:getStats().streak};
   }
   function lethalWin(id, winner) {
+    if (window.TyperoAntiCheat?.readModeration?.().banned) return;
     const saved = read(progressKey, {});
     const wins = {...saved.wins};
     if ((wins[id]>0)===winner) return;

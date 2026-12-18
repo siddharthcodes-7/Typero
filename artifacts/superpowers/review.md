@@ -1,24 +1,16 @@
-# Code & QA Review — Type Stage, Centered Tape & Read Ahead Refinement
-
-## Scope Reviewed
-- `src/lib/typingPreferences.ts`, `src/pages/MonkeyTypePage.tsx`, `src/styles.css`
-- `qa/react-redesign.spec.ts` (`15` Playwright specs)
-- Screenshots: `00a_monkey_typing_dark.png`, `00c_monkey_typing_light.png`, `23_tape_centered_dark.png`, `21_read_ahead_dark.png`, `22_read_ahead_light.png`
+# Review Pass (`ponytail-review` + OWASP + Security)
 
 ## Findings by Severity
 
 ### Blocker
-None.
+- None.
 
 ### Major
-None.
+- None.
 
 ### Minor
-1. **Focus ring replaced on `.monkey-viewport-wrap` to match borderless canvas requirement**
-   - `.monkey-viewport-wrap:focus-visible` outline was removed (`outline: none`) so no box outline appears around the typing stage when focused (`qa/react-redesign.spec.ts` line 514 updated accordingly); keyboard focus state remains communicated via the active `#ff375f` caret and unblurred clear word stream.
+1. **Local Vercel & Supabase environment credentials**: `.env` is intentionally absent from git/workspace; Guest Mode, unit tests (`tests/anticheat/banSystem.test.ts`), legacy fixture OAuth mock (`Test 12`), and unauthenticated Guest UI (`Test 16`) are verified end-to-end, while live Google OAuth round-trips and real Supabase Postgres/Vercel runtime calls depend on setting `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and running `supabase/schema.sql` in the target project.
+2. **Legacy `cloud-sync.js` REST fallback**: Legacy script-mode `TyperoCloud` stays preserved for existing fixture compatibility when `window.TYPERO_SUPABASE` is configured, while signed-in `@supabase/supabase-js` users submit verified runs through `api/submit-result.ts`.
 
 ### Nit
-1. **Centered start uses signed CSS transform offset on `.monkey-words-inner`**
-   - Initial idle state uses `.is-instant` when `phase === 'idle' && wordIndex === 0 && currentInput.length === 0` so resets snap to center (`50%`) cleanly without sliding in from `x = 0`.
-2. **Existing tests for user-customized `tapeMargin` slider values**
-   - Playwright verified centered start at the default `50%` margin (`23_tape_centered_dark.png`), while custom `tapeMargin` percentages (`10%–90%`) reuse the same formula `viewportWidth * anchorRatio - tapeTarget`.
+- Pre-existing Vite production bundle size notices (`three.min` 603.44 kB, `index` 1,244.82 kB) and Rolldown `"use client"` warnings inside untouched `src/components/liquid-glass/` components remain outside task scope.

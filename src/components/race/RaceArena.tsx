@@ -18,11 +18,6 @@ const boardTabs = [
 ]
 const periods = [{ value: 'day', label: 'Daily' }, { value: 'all', label: 'All-time' }]
 
-const lane = `<li class="race-lane"><header class="lane-head">
-  <div class="lane-driver"><span class="lane-no" aria-hidden="true"></span><span class="lane-name"></span><span class="lane-kind"></span></div>
-  <div class="lane-score"><span class="lane-place"></span><span class="lane-speed">0 WPM</span></div></header>
-  <div class="lane-run" aria-hidden="true"><div class="lane-motion"><div class="lane-car"></div></div></div></li>`
-
 function JoinTrack({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
   const [code, setCode] = useState('')
   const [error, setError] = useState(false)
@@ -237,7 +232,6 @@ export function RaceArena({ ready }: { ready: boolean }) {
         </header>
 
         <ol className="race-track" id="race-track" aria-label="Four race lanes" />
-        <template id="race-lane" dangerouslySetInnerHTML={{ __html: lane }} />
 
         <div className="race-typing">
           <div className="race-typing-head">
@@ -262,6 +256,7 @@ export function RaceArena({ ready }: { ready: boolean }) {
         </footer>
 
         <section id="race-podium" className="race-podium" hidden aria-labelledby="race-result">
+          <p id="race-invalidated" className="anticheat-banner" role="alert" hidden />
           <div className="podium-summary">
             <h2 id="race-result" tabIndex={-1} />
             <p id="race-summary" />

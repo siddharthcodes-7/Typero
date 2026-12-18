@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { GlassModal } from '@/components/layout/GlassModal'
+import { clampCustomInputText } from '@/lib/antiCheat'
 import { MONKEYTYPE_LANGUAGES } from '@/lib/monkeytypeData'
 
 export function LanguagePickerDialog({
@@ -202,11 +203,12 @@ export function CustomTextDialog({
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (!text.trim()) {
+    const bounded = clampCustomInputText(text.trim())
+    if (!bounded) {
       setError('Paste or enter at least one word.')
       return
     }
-    onApply(text.trim())
+    onApply(bounded)
     onOpenChange(false)
   }
 

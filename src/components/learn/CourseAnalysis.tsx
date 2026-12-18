@@ -3,7 +3,9 @@ import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogContent, GlassDialogDescription, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import type { TaskResult, UnitProgress } from '@/lib/courseProgress'
 
-export type Analysis = { kind: 'task'; attempt: TaskResult; improved: boolean } | { kind: 'unit' }
+export type Analysis =
+  | { kind: 'task'; attempt: TaskResult; improved: boolean; invalidated?: boolean; invalidReason?: string }
+  | { kind: 'unit' }
 
 function CourseStars({ earned, animate = false }: { earned: number; animate?: boolean }) {
   return <span className="course-stars" aria-hidden="true">
@@ -60,13 +62,16 @@ export function CourseAnalysis({ analysis, progress, unitName, hasNextUnit, onCo
 }) {
   const primaryId = useId()
   const task = analysis.kind === 'task' ? analysis.attempt : null
+  const isInvalidated = analysis.kind === 'task' && Boolean(analysis.invalidated)
   const accuracy = task ? Math.floor(task.accuracy * 10) / 10 : Math.round(progress.averageAccuracy)
   const complete = progress.completed === progress.tasks.length
-  const title = task ? 'Task Complete Analysis' : complete ? 'Unit Complete Analysis' : 'Unit Analysis'
-  const [headline, description] = task ? encouragement[task.stars] : [
-    'Way to go!',
-    complete ? `You finished ${unitName}.` : `${unitName} · ${progress.completed} of ${progress.tasks.length} tasks complete.`,
-  ]
+  const title = isInvalidated ? 'Run Invalidated' : task ? 'Task Complete Analysis' : complete ? 'Unit Complete Analysis' : 'Unit Analysis'
+  const [headline, description] = isInvalidated
+    ? ['Not saved', analysis.invalidReason || 'Failed to save result: possible bot detected']
+    : task ? encouragement[task.stars] : [
+      'Way to go!',
+      complete ? `You finished ${unitName}.` : `${unitName} · ${progress.completed} of ${progress.tasks.length} tasks complete.`,
+    ]
 
   return <GlassDialog open onOpenChange={open => { if (!open) onRoadmap() }}>
     <GlassDialogContent data-typero-overlay="" className={`typero-modal course-analysis${task ? '' : ' typero-modal-wide'}`}
@@ -83,12 +88,13 @@ export function CourseAnalysis({ analysis, progress, unitName, hasNextUnit, onCo
         {!task && <Confetti />}
         <header>
           <GlassDialogTitle>{title}</GlassDialogTitle>
-          {task && <div className="course-analysis-stars" role="img" aria-label={`${task.stars} of 3 stars`}>
+          {isInvalidated && <p className="anticheat-banner" role="alert">{description}</p>}
+          {task && !isInvalidated && <div className="course-analysis-stars" role="img" aria-label={`${task.stars} of 3 stars`}>
             <CourseStars earned={task.stars} animate />
           </div>}
           <h3>{headline}</h3>
-          <GlassDialogDescription>{description}</GlassDialogDescription>
-          {analysis.kind === 'task' && analysis.improved && <span className="course-improvement">New task best</span>}
+          {!isInvalidated && <GlassDialogDescription>{description}</GlassDialogDescription>}
+          {analysis.kind === 'task' && analysis.improved && !isInvalidated && <span className="course-improvement">New task best</span>}
         </header>
         <dl className="course-analysis-metrics">
           <div><dt>{task ? 'Speed' : 'Avg Speed'}</dt><dd>{Math.round(task?.wpm ?? progress.averageWpm)} <small>WPM</small></dd></div>

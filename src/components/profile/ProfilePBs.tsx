@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { BentoPanel } from '@/components/layout/BentoPanel'
+import { SupercarSvg } from '@/components/race/SupercarSvg'
 import { useTyperoTheme } from '@/context/ThemeContext'
 import type { ProfileSnapshot } from '@/lib/profileStats'
 
@@ -127,12 +128,7 @@ export function ProfilePBs({ snapshot }: { snapshot: ProfileSnapshot }) {
                 Open Garage →
               </GlassButton>
             </div>
-            <div
-              className="profile-supercar-preview"
-              style={{ color: carColor }}
-              aria-label={`${carName} supercar preview`}
-              dangerouslySetInnerHTML={{ __html: window.TyperoSupercar || '' }}
-            />
+            <SupercarSvg className="profile-supercar-preview" color={carColor} />
           </BentoPanel>
         </div>
       )}

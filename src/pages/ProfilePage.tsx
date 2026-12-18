@@ -5,6 +5,7 @@ import { ProfileHeatmap } from '@/components/profile/ProfileHeatmap'
 import { ProfileHero } from '@/components/profile/ProfileHero'
 import { ProfileMetricsAndHistory } from '@/components/profile/ProfileHistory'
 import { ProfilePBs } from '@/components/profile/ProfilePBs'
+import { useAuth } from '@/context/AuthContext'
 import { useTyperoTheme } from '@/context/ThemeContext'
 import { useSaveRevision } from '@/lib/controls'
 import {
@@ -24,6 +25,8 @@ const PROFILE_STORAGE_KEYS = [
   'typero.profile.v1',
   'typero.stats.v1',
   'typero.username',
+  'typero.moderation.v1',
+  'typero.blocklist.v1',
 ]
 
 const MODE_OPTIONS: { value: ModeFilter; label: string }[] = [
@@ -44,13 +47,27 @@ const DATE_OPTIONS: { value: DateRangeKey; label: string }[] = [
 
 export function ProfilePage({ ready }: { ready: boolean }) {
   const { theme } = useTyperoTheme()
+  const { cloudResults, profile } = useAuth()
   const revision = useSaveRevision(PROFILE_STORAGE_KEYS)
   const [modeFilter, setModeFilter] = useState<ModeFilter>('all')
   const [dateRange, setDateRange] = useState<DateRangeKey>('all')
 
   const snapshot = useMemo(
-    () => buildProfileSnapshot(ready),
-    [ready, revision],
+    () =>
+      buildProfileSnapshot(
+        ready,
+        cloudResults,
+        profile
+          ? {
+              banned: profile.banned,
+              banReason: profile.ban_reason ?? undefined,
+              bannedAt: profile.banned_at ? Date.parse(profile.banned_at) : undefined,
+              lbOptOut: profile.lb_opt_out,
+              anticheatStrikes: profile.anticheat_strikes,
+            }
+          : undefined,
+      ),
+    [ready, revision, cloudResults, profile],
   )
 
   const filteredSessions = useMemo(

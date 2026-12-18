@@ -7,13 +7,27 @@ const shot = async (page: Page, info: TestInfo, name: string, animations: 'disab
   await page.waitForTimeout(850)
   await page.screenshot({path: info.outputPath(name + '.png'), animations})
 }
+const humanType = async (page: Page, text: string) => {
+  const started = Date.now()
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    const hold = 16 + ((i * 7) % 10)
+    const key = ch === '\n' ? 'Enter' : ch
+    await page.keyboard.down(key)
+    await page.waitForTimeout(hold)
+    await page.keyboard.up(key)
+    if (i < text.length - 1) {
+      const jitter = ((i * 19) % 24) - 12
+      const targetAt = started + (i + 1) * 118 + jitter
+      const remaining = targetAt - Date.now()
+      if (remaining > 6) await page.waitForTimeout(remaining)
+    }
+  }
+}
 const enter = async (page: Page, getText: string) => {
-  await page.evaluate(source => {
-    const text = window.eval(source) as string
-    for (const char of text) document.body.dispatchEvent(new KeyboardEvent('keydown', {
-      key: char === '\n' ? 'Enter' : char, bubbles: true, cancelable: true,
-    }))
-  }, getText)
+  const text = await page.evaluate(source => window.eval(source) as string, getText)
+  await page.locator('#lesson').focus()
+  await humanType(page, text)
 }
 const fit = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)
 
@@ -73,8 +87,8 @@ test('monkeytype Type mode, official word lists, keymap, results in Obsidian and
 
   const words100 = await page.locator('.monkey-word').evaluateAll(els => els.map(el => el.textContent ?? ''))
   const initialCaretTransform = await page.locator('.monkey-caret').evaluate(el => getComputedStyle(el).transform)
-  await page.keyboard.type(words100[0] + ' ')
-  await page.keyboard.type(words100[1] + 'xy')
+  await humanType(page, words100[0] + ' ')
+  await humanType(page, words100[1] + 'xy')
   await page.waitForTimeout(110)
   const extraCheck = await page.evaluate(() => {
     const w1 = document.querySelector('[data-word="1"]')!
@@ -100,7 +114,7 @@ test('monkeytype Type mode, official word lists, keymap, results in Obsidian and
   expect(word3StartDrift).toBeLessThanOrEqual(2.5)
 
   for (let i = 2; i < 18; i++) {
-    await page.keyboard.type(words100[i] + ' ')
+    await humanType(page, words100[i] + ' ')
   }
   const activeCaretTransform = await page.locator('.monkey-caret').evaluate(el => getComputedStyle(el).transform)
   expect(activeCaretTransform).not.toBe(initialCaretTransform)
@@ -138,7 +152,7 @@ test('monkeytype Type mode, official word lists, keymap, results in Obsidian and
   await customDialog.locator('textarea').fill('alpha beta gamma')
   await customDialog.getByRole('button', {name: 'Use Text'}).click()
   await expect(customDialog).toBeHidden()
-  await page.keyboard.type('alpha beta gamma')
+  await humanType(page, 'alpha beta gamma')
 
   await expect(page.getByRole('region', {name: 'Test results'})).toBeVisible()
   await expect(page.locator('.monkey-wpm-giant')).toHaveCSS('color', 'rgb(255, 55, 95)')
@@ -217,14 +231,8 @@ test('typing practice, real glass, paired themes, and post-run progress', async 
   await expect(page.locator('.editor .ch.bad').first()).toHaveCSS('text-shadow', 'none')
   await expect(code).toHaveCSS('outline-color', 'rgb(100, 98, 96)')
   await page.waitForTimeout(1050)
-  await page.evaluate(async () => {
-    let guard = 0
-    while (!window.eval('st.done') && guard++ < 2000) {
-      const char = window.eval('st.text[st.pos]')
-      document.body.dispatchEvent(new KeyboardEvent('keydown', {key: char === '\n' ? 'Enter' : char, bubbles:true, cancelable:true}))
-      await new Promise(resolve => setTimeout(resolve, 90))
-    }
-  })
+  const snippetText = await page.evaluate(() => String(window.eval('st.text.slice(st.pos)')))
+  await humanType(page, snippetText)
   await expect(page.locator('#results')).toBeVisible()
   await page.locator('#results').getByRole('link', {name: 'Analytics & Heatmap'}).click()
   await expect(page).toHaveURL(/\/progress$/)
@@ -490,7 +498,7 @@ test('typing settings persist and keep the caret aligned at larger sizes', async
   await expect(firstWord).not.toBeEmpty()
   const expected = (await firstWord.textContent())!
   await stream.focus()
-  await page.keyboard.type(expected[0])
+  await humanType(page, expected[0])
   await expect(firstWord.locator('.is-correct')).toHaveCSS('color', 'rgb(255, 255, 255)')
   await expect(firstWord.locator('.is-correct')).toHaveCSS('text-shadow', /255, 255, 255/)
   await expect.poll(async () => {
@@ -504,7 +512,7 @@ test('typing settings persist and keep the caret aligned at larger sizes', async
   await expect(darkTypo).toHaveCSS('color', expected.length > 1 ? 'rgb(247, 118, 142)' : 'rgb(219, 75, 75)')
   await expect(darkTypo).toHaveCSS('text-shadow', /219, 75, 75/)
   await page.keyboard.press('Backspace')
-  await page.keyboard.type(expected.slice(1) + '~')
+  await humanType(page, expected.slice(1) + '~')
   await expect(firstWord.locator('.is-extra')).toHaveCSS('color', 'rgb(219, 75, 75)')
   await expect(firstWord.locator('.is-extra')).toHaveCSS('text-shadow', /219, 75, 75, 0\.8\)/)
   await page.keyboard.press('Space')
@@ -534,14 +542,14 @@ test('typing settings persist and keep the caret aligned at larger sizes', async
   await expect(firstWord).not.toBeEmpty()
   await stream.focus()
   const lightWord = (await firstWord.textContent())!
-  await page.keyboard.type(lightWord[0] + '~')
+  await humanType(page, lightWord[0] + '~')
   await expect(firstWord.locator('.is-correct').first()).toHaveCSS('color', 'rgb(24, 24, 27)')
   await expect(firstWord.locator('.is-correct').first()).toHaveCSS('text-shadow', /24, 24, 27/)
   const lightTypo = firstWord.locator(':is(.is-incorrect, .is-extra)')
   await expect(lightTypo).toHaveCSS('color', lightWord.length > 1 ? 'rgb(217, 72, 98)' : 'rgb(184, 50, 75)')
   await expect(lightTypo).toHaveCSS('text-shadow', 'none')
   await page.keyboard.press('Backspace')
-  await page.keyboard.type(lightWord.slice(1) + '~')
+  await humanType(page, lightWord.slice(1) + '~')
   await expect(firstWord.locator('.is-extra')).toHaveCSS('color', 'rgb(184, 50, 75)')
   await expect(firstWord.locator('.is-extra')).toHaveCSS('text-shadow', 'none')
   await shot(page, info, '15_typing_glow_light')
@@ -784,6 +792,7 @@ test('Aveno race shows a distinct extra letter at a word boundary', async ({page
 })
 
 test('private race invitation, synced passage, Lethal crash, and Garage', async ({context, page}, info) => {
+  test.setTimeout(120_000)
   const errors: string[] = []
   context.on('page', p => p.on('pageerror', error => errors.push(error.message)))
   page.on('pageerror', error => errors.push(error.message))
@@ -838,13 +847,13 @@ test('private race invitation, synced passage, Lethal crash, and Garage', async 
   await expect(opponent.getByRole('dialog', {name: 'Race ended'})).toContainText(/crashed/i)
   await page.locator('#race-passage').click()
   await expect(page.locator('#race-input')).toBeFocused()
-  await page.keyboard.type(passage!.slice(0, Math.max(24, Math.floor(passage!.length * 0.45))))
+  await humanType(page, passage!.slice(0, Math.max(24, Math.floor(passage!.length * 0.45))))
   await expect(page.locator('.race-passage .is-ok').first()).toHaveCSS('text-shadow', /255, 255, 255/)
   const playerWheel = page.locator('.race-lane').first().locator('.car-wheel').first()
   await expect.poll(() => playerWheel.evaluate(el => el.getAnimations()[0]?.playState)).toBe('running')
   await expect(page.locator('.race-passage .is-word').first()).toBeVisible()
   await shot(page, info, '12_race_track_dark', 'allow')
-  await page.locator('#race-input').fill(passage!)
+  await humanType(page, passage!.slice(Math.max(24, Math.floor(passage!.length * 0.45))))
   await expect(page.locator('#race-podium')).toBeVisible()
   await expect.poll(() => playerWheel.evaluate(el => el.getAnimations()[0]?.playState)).toBe('paused')
   await page.getByRole('button', {name: 'Back to Setup'}).click()
@@ -875,7 +884,7 @@ test('private race invitation, synced passage, Lethal crash, and Garage', async 
   const newline = lightPassage!.indexOf('\n')
   expect(newline).toBeGreaterThan(0)
   const typedPrefix = lightPassage!.slice(0, newline + 1)
-  await page.keyboard.type(typedPrefix.slice(0, -1))
+  await humanType(page, typedPrefix.slice(0, -1))
   await page.keyboard.press('Enter')
   const frame = page.locator('.race-passage-frame')
   const focusOutline = await frame.evaluate(el => getComputedStyle(el).outlineColor)
@@ -888,7 +897,7 @@ test('private race invitation, synced passage, Lethal crash, and Garage', async 
   await page.keyboard.press('Backspace')
   await expect(page.locator('.race-passage .is-bad')).toHaveCount(0)
   await expect(page.locator('#race-input')).toHaveValue(typedPrefix)
-  await page.locator('#race-input').fill(lightPassage!.slice(0, -1))
+  await humanType(page, lightPassage!.slice(typedPrefix.length, -1))
   const passageScrolls = await page.locator('#race-passage').evaluate(el => el.scrollHeight > el.clientHeight)
   if (passageScrolls) await expect.poll(() => page.locator('#race-passage').evaluate(el => el.scrollTop)).toBeGreaterThan(0)
   await expect.poll(() => playerWheel.evaluate(el => el.getAnimations()[0]?.playState)).toBe('paused')
@@ -1163,14 +1172,14 @@ test('Learn Ngram Type chunk trainer, pass/fail thresholds, custom dialog, and t
   const firstChunk = await getPromptText()
   expect(firstChunk.trim().split(/\s+/).length).toBe(6)
   await page.locator('.ngram-prompt-stage').click()
-  await page.keyboard.type('!' + firstChunk.slice(1))
+  await humanType(page, '!' + firstChunk.slice(1))
   await expect(page.locator('.ngram-outcome-banner')).toContainText('Threshold missed')
   await expect(page.locator('.ngram-lesson-counter')).toHaveText('Lesson 1 / 25')
 
   await page.locator('#ngram-threshold-wpm').fill('1')
   await page.locator('#ngram-threshold-wpm').press('Enter')
   await page.locator('.ngram-prompt-stage').click()
-  await page.keyboard.type(firstChunk)
+  await humanType(page, firstChunk)
   await expect(page.locator('.ngram-outcome-banner')).toContainText('Passed ·')
   await expect(page.locator('.ngram-lesson-counter')).toHaveText('Lesson 2 / 25')
   await expect(page.locator('.ngram-stats-footer')).not.toContainText('Average WPM—')
@@ -1253,7 +1262,7 @@ test('Type Read Ahead mode, Settings switch, Esc Command Palette, opaque mask & 
 
   // Mistype Word 1 and Space forward onto Word 2: mask engages from Word 2 onward, Word 1 stays dimmed in past zone
   await stream.focus()
-  await page.keyboard.type('zzz ')
+  await humanType(page, 'zzz ')
   await expect(page.locator('.monkey-word').nth(0)).toHaveAttribute('data-zone', 'past')
   await expect(page.locator('.monkey-word').nth(0)).toHaveClass(/has-error/)
   await expect(page.locator('.monkey-word').nth(1)).toHaveAttribute('data-zone', 'masked')
@@ -1287,5 +1296,141 @@ test('Type Read Ahead mode, Settings switch, Esc Command Palette, opaque mask & 
   await shot(page, info, '22_read_ahead_light')
   await page.setViewportSize({width: 375, height: 812})
   await expect.poll(() => fit(page)).toBe(true)
+  expect(errors).toEqual([])
+})
+
+test('Anti-cheat 4-layer defense & localStorage integrity block cheats in Obsidian and Aveno', async ({page}, info) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
+
+  await page.addInitScript(name => localStorage.setItem('typero.username', name), username)
+  await page.setViewportSize({width: 1440, height: 900})
+
+  // Step 1: Verify Liquid Glass Google Login CTA + Leaderboard Opt-Out Switch in Account & Cloud Sync modal (Guest Mode without .env)
+  await page.goto('/learn/ngram')
+  await page.getByRole('button', {name: 'Account', exact: true}).click()
+  const accountDialog = page.getByRole('dialog', {name: 'Account & Cloud Sync'})
+  await expect(accountDialog).toBeVisible()
+  await expect(accountDialog.getByRole('button', {name: 'Continue with Google'})).toBeVisible()
+  await expect(accountDialog).toContainText('Sync your stars, settings, stats, and Garage across devices.')
+  await shot(page, info, '26_account_google_dark')
+  const optOutSwitch = accountDialog.getByRole('switch', {name: 'Leaderboard Opt-Out'})
+  await expect(optOutSwitch).toHaveAttribute('aria-checked', 'false')
+  await optOutSwitch.click()
+  await expect(optOutSwitch).toHaveAttribute('aria-checked', 'true')
+  expect(await page.evaluate(() => window.TyperoAntiCheat?.readModeration?.().lbOptOut)).toBe(true)
+  await optOutSwitch.click()
+  await expect(optOutSwitch).toHaveAttribute('aria-checked', 'false')
+  await accountDialog.getByRole('button', {name: 'Close', exact: true}).click()
+  await expect(accountDialog).toBeHidden()
+
+  // Step 2: Aveno Light — Layer 1 synthetic block & Soft Strike 1 ("Failed to save result: possible bot detected", no instant ban)
+  await page.getByRole('radio', {name: 'Aveno'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(page.locator('html[data-sweep]')).toHaveCount(0, {timeout: 7000})
+  await page.locator('.ngram-prompt-stage').click()
+  const firstNgram = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('.ngram-chars-wrap [data-ngram-char]')).map(el => el.textContent ?? '').join(''))
+  await page.evaluate(ch => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true, cancelable: true }))
+  }, firstNgram[0])
+  await expect(page.locator('.ngram-chars-wrap .is-correct')).toHaveCount(0)
+  await page.keyboard.type(firstNgram, { delay: 48 })
+  await expect(page.locator('.anticheat-banner')).toContainText('Failed to save result: possible bot detected')
+  expect(await page.evaluate(() => {
+    const mod = window.TyperoAntiCheat?.readModeration?.()
+    return { count: mod?.anticheatStrikes.count, banned: mod?.banned }
+  })).toEqual({ count: 1, banned: false })
+  await shot(page, info, '25_anticheat_invalidated_light')
+
+  // Step 3: Obsidian Dark — Type mode Layer 1 paste/synthetic guard & hard tamper auto-ban (> 450 WPM zero-delay burst)
+  await page.getByRole('radio', {name: 'Obsidian'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('html[data-sweep]')).toHaveCount(0, {timeout: 7000})
+  await page.goto('/')
+  await page.getByRole('radio', {name: 'custom', exact: true}).click()
+  await page.getByRole('button', {name: 'change', exact: true}).click()
+  const customDialog = page.getByRole('dialog', {name: 'Custom Text'})
+  await customDialog.locator('textarea').fill('clean human bot check verify')
+  await customDialog.getByRole('button', {name: 'Use Text'}).click()
+  await expect(customDialog).toBeHidden()
+
+  const stream = page.locator('.monkey-viewport-wrap')
+  await stream.focus()
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true }))
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true }))
+  })
+  await expect(page.locator('.monkey-word .is-correct')).toHaveCount(0)
+
+  const pasteBlocked = await page.evaluate(() => {
+    const el = document.querySelector('.monkey-viewport-wrap')!
+    const dt = new DataTransfer()
+    dt.setData('text/plain', 'clean human bot check verify')
+    const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })
+    return !el.dispatchEvent(ev)
+  })
+  expect(pasteBlocked).toBe(true)
+  await expect(page.locator('.monkey-word .is-correct')).toHaveCount(0)
+
+  await page.keyboard.type('clean human bot check verify', { delay: 0 })
+  await expect(page.locator('.anticheat-banner')).toBeVisible()
+  await expect(page.locator('.anticheat-banner')).toContainText('Failed to save result: possible bot detected')
+  await shot(page, info, '24_anticheat_invalidated_dark')
+  expect(await page.evaluate(() => window.TyperoProgress.read('typero.telemetry.v1', {runs: []}).runs)).toHaveLength(0)
+  expect(await page.evaluate(() => window.TyperoProgress.getStats().peak)).toBe(0)
+
+  // If CPU/IPC paced the burst under 450 WPM (soft Strike 2), trigger Strike 3 via Repeat Test to deterministically hit auto-ban
+  const bannedYet = await page.evaluate(() => Boolean(window.TyperoAntiCheat?.readModeration?.().banned))
+  if (!bannedYet) {
+    await page.getByRole('button', {name: 'Repeat Test', exact: true}).click()
+    await stream.focus()
+    await page.keyboard.type('clean human bot check verify', { delay: 0 })
+    await expect(page.locator('.anticheat-banner')).toBeVisible()
+  }
+
+  expect(await page.evaluate(() => ({
+    banned: window.TyperoAntiCheat?.readModeration?.().banned,
+    blocked: window.TyperoAntiCheat?.isIdentifierBlocklisted?.('typero_qa'),
+  }))).toEqual({ banned: true, blocked: true })
+
+  // Step 4: Verify banned Account reset block + notice, Profile Dashboard ban notice + tamper rejection, and Race VS sandbox
+  await page.getByRole('button', {name: 'Account', exact: true}).click()
+  await expect(accountDialog).toBeVisible()
+  await expect(accountDialog.getByRole('alert', {name: 'Account ban status'})).toContainText('Account Banned')
+  const resetBtn = accountDialog.getByRole('button', {name: 'Reset Account'})
+  await expect(resetBtn).toBeDisabled()
+  await expect(accountDialog.locator('#account-reset-status')).toContainText('Banned users cannot reset their account')
+  expect(await page.evaluate(() => window.TyperoAntiCheat?.resetAccountData?.())).toEqual({
+    ok: false,
+    error: 'Banned users cannot reset their account',
+  })
+  await accountDialog.getByRole('button', {name: 'Close', exact: true}).click()
+
+  await page.goto('/race')
+  await expect(page.locator('#private-status')).toContainText('Sandbox · banned account')
+  await page.getByRole('button', {name: 'Start Race', exact: true}).click()
+  await expect(page.locator('#race-input')).toBeEnabled({timeout: 16_000})
+  const racePasteBlocked = await page.evaluate(() => {
+    const inp = document.getElementById('race-input')!
+    const dt = new DataTransfer()
+    dt.setData('text/plain', 'tamper')
+    return !inp.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+  })
+  expect(racePasteBlocked).toBe(true)
+
+  // Inject absurd localStorage tamper (wpm: 1000, peak: 999) and verify sanitization + Ban notice on Profile
+  await page.evaluate(() => {
+    localStorage.setItem('typero.progress.v1', JSON.stringify({ peak: 999, days: ['2026-12-17'], bestStreak: 1, wins: {} }))
+    localStorage.setItem('typero.telemetry.v1', JSON.stringify({
+      runs: [{ id: 'fake-1000', date: Date.now(), wpm: 1000, rawWpm: 1100, accuracy: 100, ms: 5000, mode: 'time 30s · english' }],
+    }))
+  })
+  await page.goto('/profile')
+  await expect(page.getByRole('alert', {name: 'Account moderation notice'})).toContainText('Account Banned')
+  await expect(page.locator('.profile-headline-metrics')).not.toContainText('1000')
+  await expect(page.locator('.profile-type-pbs')).not.toContainText('1000')
+  expect(await page.evaluate(() => window.TyperoProgress.getStats().peak)).toBe(0)
   expect(errors).toEqual([])
 })

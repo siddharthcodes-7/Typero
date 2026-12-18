@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { CloudSyncModal } from '@/components/account/CloudSyncModal'
 import { GarageModal } from '@/components/race/GarageModal'
+import { useAuth } from '@/context/AuthContext'
 import { useTyperoTheme } from '@/context/ThemeContext'
 import { useDomValue, useSaveRevision } from '@/lib/controls'
 import { hrefs, readName, welcomeURL, type Route } from '@/lib/runtime'
@@ -14,7 +15,7 @@ const navigation = [
   ['progress', 'Progress'],
 ] as const
 const themeOptions = [{ value: 'dark', label: 'Obsidian' }, { value: 'light', label: 'Aveno' }] as const
-const profileKeys = ['typero.progress.v1', 'typero.username', 'typero.profile.v1']
+const profileKeys = ['typero.progress.v1', 'typero.username', 'typero.profile.v1', 'typero.moderation.v1', 'typero.blocklist.v1']
 
 export function Brand() {
   return <a href="/" className="wordmark" aria-label="Typero home">typero</a>
@@ -22,6 +23,7 @@ export function Brand() {
 
 export function AppShell({ route, children }: { route: Route; children: ReactNode }) {
   const { theme, setTheme } = useTyperoTheme()
+  const { user, profile } = useAuth()
   const [menu, setMenu] = useState(false)
   const [modal, setModal] = useState<'garage' | 'account' | null>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
@@ -30,7 +32,8 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   useSaveRevision(profileKeys)
 
   const editURL = welcomeURL(route, true)
-  const handle = readName()
+  const handle = profile?.username || readName()
+  const avatarUrl = profile?.avatar_url || (user?.user_metadata?.avatar_url as string | undefined) || (user?.user_metadata?.picture as string | undefined) || ''
   const inActiveRace = route === 'race' && Boolean(racePhase) && racePhase !== 'idle'
   const navRoute = route === 'ngram' ? 'learn' : route
   const activeLabel = route === 'ngram' ? 'Ngram Type' : navigation.find(([key]) => route === key)?.[1]
@@ -90,7 +93,14 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
             value={theme} onValueChange={setTheme} highlightClassName="glass-lens-color" />
           <a id="typeroUserBadge" className="topbar-user topbar-hide-sm" href={hrefs.profile}
             aria-current={route === 'profile' ? 'page' : undefined}
-            aria-label={'Profile for @' + handle} title="Open Profile & Analytics">@{handle}</a>
+            aria-label={'Profile for @' + handle} title="Open Profile & Analytics">
+            {user && (
+              avatarUrl
+                ? <img src={avatarUrl} alt="" className="topbar-avatar" referrerPolicy="no-referrer" />
+                : <span className="topbar-avatar-fallback" aria-hidden="true">{handle.slice(0, 2).toUpperCase()}</span>
+            )}
+            <span>@{handle}</span>
+          </a>
           <GlassButton size="sm" material="tinted" className="glass-neutral topbar-hide-sm" onClick={() => open('account')}>
             Account
           </GlassButton>
@@ -115,7 +125,14 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
             <div className="inline-actions">
               <GlassButton size="sm" material="tinted" className="glass-neutral" onClick={() => open('garage')}>Garage</GlassButton>
               <GlassButton size="sm" material="tinted" className="glass-neutral" onClick={() => open('account')}>Account</GlassButton>
-              <a className="topbar-user" href={hrefs.profile} aria-current={route === 'profile' ? 'page' : undefined}>@{handle}</a>
+              <a className="topbar-user" href={hrefs.profile} aria-current={route === 'profile' ? 'page' : undefined}>
+                {user && (
+                  avatarUrl
+                    ? <img src={avatarUrl} alt="" className="topbar-avatar" referrerPolicy="no-referrer" />
+                    : <span className="topbar-avatar-fallback" aria-hidden="true">{handle.slice(0, 2).toUpperCase()}</span>
+                )}
+                <span>@{handle}</span>
+              </a>
             </div>
           </div>
         </div>

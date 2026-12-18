@@ -41,6 +41,18 @@ export function CourseHub({ ready }: {ready: boolean}) {
     if (lesson.kind === 'course') {
       const {unit, task} = lesson
       practice.load(unit.tasks[task].text, async result => {
+        if (result.invalidated) {
+          if (activeLesson) {
+            setAnalysis({
+              kind: 'task',
+              attempt: { ...result, task, stars: 1 },
+              improved: false,
+              invalidated: true,
+              invalidReason: result.invalidReason,
+            })
+          }
+          return
+        }
         const saved = await recordCourseTask(unit, task, result)
         window.TyperoProgress.record(result)
         if (activeLesson) setAnalysis({kind: 'task', ...saved})
@@ -48,6 +60,10 @@ export function CourseHub({ ready }: {ready: boolean}) {
     } else if (lesson.kind === 'weak') {
       const drill = Array.from({length: 12}, (_, i) => lesson.keys[i % lesson.keys.length].repeat(2)).join(' ')
       practice.load(drill, result => {
+        if (result.invalidated) {
+          setFeedback(result.invalidReason || window.TyperoAntiCheat?.BOT_SAVE_FAILED_MESSAGE || 'Failed to save result: possible bot detected')
+          return
+        }
         window.TyperoProgress.record(result)
         setFeedback(`Complete · ${result.wpm} WPM · ${Math.round(result.accuracy)}% accuracy`)
       })

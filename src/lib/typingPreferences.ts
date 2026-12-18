@@ -1,3 +1,4 @@
+import { clampCustomInputText } from './antiCheat'
 import { DEFAULT_CUSTOM_TEXT, MONKEYTYPE_LANGUAGES } from './monkeytypeData'
 
 export const categories = ['Behavior', 'Input', 'Sound', 'Caret', 'Appearance', 'Keyboard', 'Reset'] as const
@@ -107,7 +108,7 @@ export function readTypingPreferences(): TypingPreferences {
         ...value,
         customShortcut: typeof stored.customShortcut === 'string' && stored.customShortcut.length <= 60 &&
           !isCommandPaletteShortcut(stored.customShortcut) ? stored.customShortcut : '',
-        customText: typeof stored.customText === 'string' ? stored.customText : DEFAULT_CUSTOM_TEXT,
+        customText: typeof stored.customText === 'string' ? clampCustomInputText(stored.customText) : DEFAULT_CUSTOM_TEXT,
       }
     }
     const old = JSON.parse(localStorage.getItem('typero.monkey.typingSettings') ?? 'null')
@@ -131,7 +132,10 @@ export function readTypingPreferences(): TypingPreferences {
 }
 
 export function saveTypingPreferences(value: TypingPreferences) {
-  try { localStorage.setItem(storageKey, JSON.stringify(value)) } catch {}
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(value))
+    window.dispatchEvent(new CustomEvent('typero:save', { detail: storageKey }))
+  } catch {}
 }
 
 const shortcuts = { off: '', tab: 'Tab', 'tab + enter': 'Tab + Enter', esc: 'Esc', enter: 'Enter' }
