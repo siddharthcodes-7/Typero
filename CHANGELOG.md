@@ -20,3 +20,4 @@ Chronological development and verification notes for Typero.
 
 ## 2026-12-18
 - Logged graceful offline Guest Mode fallback when Supabase environment vars are omitted. (2026-12-18 09:15:00 +0530)
+- Documented PostgreSQL RLS rules and /api/submit-result WPM recomputation checks. (2026-12-18 11:00:00 +0530)
