@@ -837,6 +837,14 @@ test('private race invitation, synced passage, Lethal crash, and Garage', async 
   expect(trackBox!.y + trackBox!.height).toBeLessThanOrEqual(typingBox!.y + 2)
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
   await expect(page.locator('.lane-car svg')).toHaveCount(4)
+  for (let i = 0; i < 4; i++) {
+    const carSvg = page.locator('.lane-car svg').nth(i)
+    await expect(carSvg).toBeVisible()
+    const box = await carSvg.boundingBox()
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(50)
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(16)
+    expect(await carSvg.evaluate(el => el.namespaceURI)).toBe('http://www.w3.org/2000/svg')
+  }
   await expect(page.locator('.car-wheel')).toHaveCount(8)
   await expect(page.locator('.race-caret')).toHaveClass(/is-active/)
   const passage = await page.locator('#race-passage').textContent()
@@ -1307,13 +1315,49 @@ test('Anti-cheat 4-layer defense & localStorage integrity block cheats in Obsidi
   await page.addInitScript(name => localStorage.setItem('typero.username', name), username)
   await page.setViewportSize({width: 1440, height: 900})
 
-  // Step 1: Verify Liquid Glass Google Login CTA + Leaderboard Opt-Out Switch in Account & Cloud Sync modal (Guest Mode without .env)
-  await page.goto('/learn/ngram')
+  // Step 1: Verify Liquid Glass Google Login CTA + Modal Backdrop (no bleed) over /race in Obsidian & Aveno
+  await page.goto('/race')
   await page.getByRole('button', {name: 'Account', exact: true}).click()
   const accountDialog = page.getByRole('dialog', {name: 'Account & Cloud Sync'})
   await expect(accountDialog).toBeVisible()
-  await expect(accountDialog.getByRole('button', {name: 'Continue with Google'})).toBeVisible()
+  const googleBtn = accountDialog.getByRole('button', {name: 'Continue with Google'})
+  await expect(googleBtn).toBeVisible()
+  await expect(googleBtn).toBeDisabled()
   await expect(accountDialog).toContainText('Sync your stars, settings, stats, and Garage across devices.')
+  await expect(accountDialog).toContainText('Cloud sync is currently offline — Guest Mode is saving all progress locally.')
+  const modalLayerStyle = await page.evaluate(() => {
+    const bd = document.querySelector('[role="presentation"][data-open]') ?? document.querySelector('.typero-modal-backdrop')
+    const modal = document.querySelector('.typero-modal')
+    const bdCs = bd ? getComputedStyle(bd) : null
+    const mCs = modal ? getComputedStyle(modal) : null
+    return {
+      backdropBlur: bdCs?.backdropFilter ?? '',
+      backdropBg: bdCs?.backgroundColor ?? '',
+      backdropZ: bdCs?.zIndex ?? '',
+      modalBg: mCs?.backgroundColor ?? '',
+    }
+  })
+  expect(modalLayerStyle.backdropBlur).toContain('blur(')
+  expect(modalLayerStyle.backdropZ).toBe('40')
+  expect(modalLayerStyle.modalBg).not.toBe('rgba(0, 0, 0, 0)')
+  await shot(page, info, '27_race_account_dark')
+  await page.keyboard.press('Escape')
+  await expect(accountDialog).toBeHidden()
+  await page.getByRole('radio', {name: 'Aveno'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(page.locator('html[data-sweep]')).toHaveCount(0, {timeout: 7000})
+  await page.getByRole('button', {name: 'Account', exact: true}).click()
+  await expect(accountDialog).toBeVisible()
+  await shot(page, info, '28_race_account_light')
+  await page.mouse.click(16, 120)
+  await expect(accountDialog).toBeHidden()
+  await page.getByRole('radio', {name: 'Obsidian'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('html[data-sweep]')).toHaveCount(0, {timeout: 7000})
+
+  await page.goto('/learn/ngram')
+  await page.getByRole('button', {name: 'Account', exact: true}).click()
+  await expect(accountDialog).toBeVisible()
   await shot(page, info, '26_account_google_dark')
   const optOutSwitch = accountDialog.getByRole('switch', {name: 'Leaderboard Opt-Out'})
   await expect(optOutSwitch).toHaveAttribute('aria-checked', 'false')

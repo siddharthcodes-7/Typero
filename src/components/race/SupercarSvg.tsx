@@ -1,9 +1,9 @@
 const WHEEL_SPOKES = [0, 72, 144, 216, 288]
 
-export function SupercarSvg({ className, color }: { className?: string; color?: string }) {
+export function SupercarSvg({ className, color = '#facc15' }: { className?: string; color?: string }) {
   return (
-    <span className={className} style={color ? { color } : undefined} aria-hidden="true">
-      <svg viewBox="0 0 112 40" focusable="false" aria-hidden="true">
+    <span className={className} style={{ color: color || '#facc15' }} aria-hidden="true">
+      <svg viewBox="0 0 112 40" width="112" height="40" focusable="false" aria-hidden="true">
         <path
           d="M4 28 7 20 24 18 41 10Q46 8 58 8Q69 8 78 14L86 18 102 21Q108 22 109 27L107 32H6Z"
           fill="currentColor"

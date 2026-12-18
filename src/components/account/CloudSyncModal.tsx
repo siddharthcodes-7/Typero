@@ -54,7 +54,7 @@ export function CloudSyncModal({
   editURL: string
 }) {
   const { theme } = useTyperoTheme()
-  const { user, profile, syncStatus, configured, signInWithGoogle, signOut, syncNow } = useAuth()
+  const { user, profile, syncStatus, configured, signingIn, signInWithGoogle, signOut, syncNow } = useAuth()
   useSaveRevision([MODERATION_KEY, 'typero.blocklist.v1', 'typero.username'])
   const localModeration = readModerationState()
   const isBanned = Boolean(profile?.banned || localModeration.banned)
@@ -171,11 +171,12 @@ export function CloudSyncModal({
                 <GlassButton
                   size="md"
                   material="tinted"
-                  className="glass-primary account-google-btn"
+                  disabled={!configured || signingIn}
+                  className={`${configured ? 'glass-primary' : 'glass-neutral'} account-google-btn`}
                   onClick={() => void signInWithGoogle()}
                 >
                   <GoogleIcon />
-                  <span>Continue with Google</span>
+                  <span>{signingIn ? 'Connecting…' : 'Continue with Google'}</span>
                 </GlassButton>
                 {!isBanned && (
                   <a className="platform-button" href={editURL}>
@@ -188,7 +189,7 @@ export function CloudSyncModal({
               </p>
               {!configured && (
                 <p className="account-moderation-help muted" role="status">
-                  Guest Mode active — all progress saves cleanly in your browser until cloud env keys are set.
+                  Cloud sync is currently offline — Guest Mode is saving all progress locally.
                 </p>
               )}
             </>

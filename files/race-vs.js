@@ -83,13 +83,50 @@
     return li;
   }
 
+  function createCarSvg() {
+    const svgNS = "http://www.w3.org/2000/svg";
+    if (window.TyperoSupercar) {
+      const markup = window.TyperoSupercar.includes("xmlns=")
+        ? window.TyperoSupercar
+        : window.TyperoSupercar.replace("<svg", `<svg xmlns="${svgNS}"`);
+      const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+      const root = doc.documentElement;
+      if (root && root.tagName.toLowerCase() === "svg" && root.namespaceURI === svgNS && !doc.querySelector("parsererror")) {
+        return document.importNode(root, true);
+      }
+    }
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("viewBox", "0 0 112 40");
+    svg.setAttribute("width", "112");
+    svg.setAttribute("height", "40");
+    svg.setAttribute("focusable", "false");
+    svg.setAttribute("aria-hidden", "true");
+    const body = document.createElementNS(svgNS, "path");
+    body.setAttribute("d", "M4 28 7 20 24 18 41 10Q46 8 58 8Q69 8 78 14L86 18 102 21Q108 22 109 27L107 32H6Z");
+    body.setAttribute("fill", "currentColor");
+    body.setAttribute("stroke", "var(--car-shade)");
+    body.setAttribute("stroke-width", "1.25");
+    svg.append(body);
+    for (const x of [26, 86]) {
+      const wheel = document.createElementNS(svgNS, "circle");
+      wheel.setAttribute("cx", String(x));
+      wheel.setAttribute("cy", "29");
+      wheel.setAttribute("r", "7");
+      wheel.setAttribute("fill", "#11131a");
+      wheel.setAttribute("stroke", "var(--car-rim)");
+      wheel.setAttribute("stroke-width", "1.5");
+      wheel.setAttribute("class", "car-wheel");
+      svg.append(wheel);
+    }
+    return svg;
+  }
+
   const lanes = carColors.map((color, index) => {
     const lane = buildLaneNode();
     lane.style.setProperty("--car", color);
     lane.querySelector(".lane-no").textContent = String(index + 1).padStart(2, "0");
     const car = lane.querySelector(".lane-car");
-    const parsedCar = window.TyperoSupercar ? new DOMParser().parseFromString(window.TyperoSupercar, "image/svg+xml").documentElement : null;
-    if (parsedCar && parsedCar.tagName.toLowerCase() === "svg") car.append(document.importNode(parsedCar, true));
+    car.append(createCarSvg());
     $("race-track").append(lane);
     const wheels = [...car.querySelectorAll(".car-wheel")].map(wheel => {
       const animation = wheel.animate([{ transform: "rotate(0turn)" }, { transform: "rotate(1turn)" }],
@@ -193,8 +230,9 @@
   function syncGarage() {
     const car = TyperoProgress.selected("car");
     const trail = TyperoProgress.selected("trail");
-    lanes[0].lane.style.setProperty("--car",car.color);
-    lanes[0].lane.style.setProperty("--trail",trail?.color || car.color);
+    const carColor = (car && typeof car.color === "string" && car.color) ? car.color : carColors[0];
+    lanes[0].lane.style.setProperty("--car", carColor);
+    lanes[0].lane.style.setProperty("--trail", trail?.color || carColor);
   }
 
   function setStatus(text, count = "") {

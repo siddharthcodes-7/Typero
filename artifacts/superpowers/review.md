@@ -9,8 +9,8 @@
 - None.
 
 ### Minor
-1. **Local Vercel & Supabase environment credentials**: `.env` is intentionally absent from git/workspace; Guest Mode, unit tests (`tests/anticheat/banSystem.test.ts`), legacy fixture OAuth mock (`Test 12`), and unauthenticated Guest UI (`Test 16`) are verified end-to-end, while live Google OAuth round-trips and real Supabase Postgres/Vercel runtime calls depend on setting `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and running `supabase/schema.sql` in the target project.
-2. **Legacy `cloud-sync.js` REST fallback**: Legacy script-mode `TyperoCloud` stays preserved for existing fixture compatibility when `window.TYPERO_SUPABASE` is configured, while signed-in `@supabase/supabase-js` users submit verified runs through `api/submit-result.ts`.
+1. **Vercel CLI authentication**: Local `npx --yes vercel whoami` returned `Logged out`, so `vercel deploy --prod` cannot be executed locally without `vercel login`; production updates rely on pushing to GitHub `main` (if linked to Vercel auto-deploy) or interactive login.
+2. **Offline Supabase OAuth scope**: Because `.env` / `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` are intentionally omitted from the repo, Test 16 validates the Guest Mode offline notice while Test 12 validates mocked OAuth plumbing; a real Google OAuth browser callback against Supabase was not run locally.
 
 ### Nit
-- Pre-existing Vite production bundle size notices (`three.min` 603.44 kB, `index` 1,244.82 kB) and Rolldown `"use client"` warnings inside untouched `src/components/liquid-glass/` components remain outside task scope.
+- Pre-existing Vite bundle size notices (`three.min` 603.44 kB, `index` 1,245.53 kB) and Rolldown `"use client"` warnings inside untouched `src/components/liquid-glass/` modules remain outside task scope.

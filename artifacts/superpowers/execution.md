@@ -1,28 +1,24 @@
-# Execution Summary: Google Login, Cloud Progress Sync & Server-Side Anti-Cheat
+# Execution Summary: Missing Race VS Cars & Account Modal Glitch Fix
 
-## Delivered Architecture
-1. **Dependencies & Environment**:
-   - Installed `@supabase/supabase-js`.
-   - Created `.env.example` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, server-only `SUPABASE_SERVICE_ROLE_KEY`).
-   - Updated `.gitignore` with `!.env.example` while keeping `.env*` and `.tmp/` ignored across both `.gitignore` and `.vercelignore`.
-   - Created `src/lib/supabase.ts` validating config safety (`sb_secret_` / `service_role` guard) with `null` Guest Mode fallback when env vars are absent.
-2. **Database Schema & RLS (`supabase/schema.sql`)**:
-   - Added `profiles`, `typing_results`, and `blocklist` tables.
-   - Enforced strict RLS + `protect_profile_moderation()` `BEFORE INSERT OR UPDATE` trigger preventing clients from editing `banned`, `ban_reason`, `banned_at`, or `anticheat_strikes`, blocking banned username changes, enforcing SHA-256 `blocklist` lookups, and blocking all direct client writes to `typing_results`.
-3. **AuthContext & Guest-to-Cloud Sync (`src/context/AuthContext.tsx`, `src/App.tsx`)**:
-   - Implemented `AuthProvider` / `useAuth` (`signInWithGoogle` via `supabase.auth.signInWithOAuth`, clean `signOut` to Guest Mode, first-login Guest-to-Cloud merge of settings, theme, Learn stars/tasks, Ngram settings, Garage, and moderation state with toast `"Signed in with Google — progress synced."`).
-   - Added 900ms debounced background sync across `typero:save` and `typero:theme` events plus `submitVerifiedResult` posting authenticated runs to `/api/submit-result`.
-4. **Server-Side Authority (`api/submit-result.ts`, `api/account.ts`)**:
-   - Verified Supabase Bearer JWT via `@supabase/supabase-js` + `SUPABASE_SERVICE_ROLE_KEY`, enforced `profiles.banned` and `blocklist` checks (`403`), recomputed WPM and accuracy from submitted character counts and durationMs, evaluated `validateResult` & `detectBot` honoring `lb_opt_out`, escalated strikes / auto-bans + `blocklist` hashes (`422`), computed `is_pb`, and persisted verified `typing_results` returning `{ ok: true, result }`.
-5. **Liquid Glass Account, Navbar & Profile Dashboard UI**:
-   - `AppShell.tsx`: displays Google avatar or initials beside `@username` pill when signed in while preserving clean Guest Mode.
-   - `CloudSyncModal.tsx`: renders Obsidian/Aveno Liquid Glass **"Continue with Google"** button (white Google "G" badge), `"Sync your stars, settings, stats, and Garage across devices."`, signed-in `"Cloud Synced"` pill + `"Sync now"` + `"Sign Out"`, `"Leaderboard Opt-Out"` Liquid Glass `Switch`, ban notice, and disabled `"Reset Account"`.
-   - `ProfilePage.tsx`, `profileStats.ts`, `ProfileHero.tsx`: merge Supabase `typing_results` cleanly into Profile history/PBs/charts when signed in, falling back cleanly to `localStorage` in Guest Mode and surfacing the ban notice/locks.
+## Delivered Changes
+1. **Race VS Cars SVG Namespace & Sizing (`files/js/supercar.js`, `files/race-vs.js`, `src/components/race/SupercarSvg.tsx`, `src/styles.css`)**:
+   - Added `xmlns="http://www.w3.org/2000/svg" width="112" height="40"` to `window.TyperoSupercar` so `DOMParser(..., "image/svg+xml")` creates real `SVGElement` nodes instead of null-namespace `0x0` elements.
+   - Added `createCarSvg()` namespace check + pure `createElementNS` supercar fallback and `#facc15` default fallback in `syncGarage()`.
+   - Set explicit `width="112" height="40"` and default `#facc15` on React `SupercarSvg`, plus visible `.race-lane`, `.lane-car` (`clamp(68px, 8vw, 78px)` x `28px`), `.lane-car svg`, Aveno Light car contrast strokes, and Garage/Profile SVG sizing in `src/styles.css`.
+2. **Modal Backdrop Blur, Panel Surface & Outside Click (`src/components/layout/GlassModal.tsx`, `src/styles.css`)**:
+   - Removed the duplicate `document.body` portal backdrop (`dim={0}` had caused `@ui-sdk` `freezePage()` to mark the external backdrop `inert`), and passed `dim={isDark ? 0.72 : 0.42}` so `<GlassDialogContent>` uses `@ui-sdk`'s native non-inert `DialogBackdrop` for outside-click and `Esc` dismissal.
+   - Ordered `-webkit-backdrop-filter: blur(12px)` before `backdrop-filter: blur(12px)` on `[role="presentation"]:has(~ .typero-modal)` and `.typero-modal-backdrop` (`z-index: 40`) so LightningCSS preserves `backdrop-filter: blur(12px)` in production builds.
+   - Separated `.typero-modal` geometry (`0,1,0`) from `.typero-modal[data-glass-host][data-glass-ready]` visual overrides (`0,3,0 !important`) so modals stay crisp and opaque without overriding `.typero-modal-wide`, `.course-analysis.typero-modal-wide`, or `.type-settings-modal` widths.
+3. **Google Login UX & Supabase Guard (`src/lib/supabase.ts`, `src/context/AuthContext.tsx`, `src/components/account/CloudSyncModal.tsx`)**:
+   - Exported `isSupabaseConfigured`, tracked `signingIn` state (`"Connecting…"`), changed OAuth `redirectTo` to `${window.location.origin}${window.location.pathname}`, stripped OAuth error params on load, removed raw dev env-var toast, and rendered a disabled Guest Mode CTA with `"Cloud sync is currently offline — Guest Mode is saving all progress locally."` when unconfigured.
+4. **Automated Tests (`qa/react-redesign.spec.ts`)**:
+   - Added `.lane-car svg` bounding box (`width >= 50`, `height >= 16`) & SVG namespace assertions in Test 10 (`12_race_track_dark`, `13_race_track_light`).
+   - Added `/race` Account modal backdrop blur, `z-index: 40`, opaque surface, `Esc`, and outside-click dismissal checks in Test 16 (`27_race_account_dark`, `28_race_account_light`).
 
 ## Verification Outcomes (Run After Final Code Edit)
 - `git status --short src/components/liquid-glass/` -> empty
 - `npx tsc --noEmit` -> passed (exit `0`)
-- `npm run build` -> passed (`✓ 383 modules transformed`, built in `1.61s`)
-- `npx vitest run` -> `5 passed (5)` in `70ms` (`tests/anticheat/banSystem.test.ts`)
-- `npm test` -> `16 passed (4.3m)` (`qa/react-redesign.spec.ts`)
-- Visual verification of `26_account_google_dark.png`, `24_anticheat_invalidated_dark.png`, and `25_anticheat_invalidated_light.png`
+- `npm run build` -> passed (`✓ 383 modules transformed`, built in `1.48s`)
+- `npx vitest run` -> `5 passed (5)` in `227ms` (`tests/anticheat/banSystem.test.ts`)
+- `npm test` -> `16 passed (4.1m)` (`qa/react-redesign.spec.ts`)
+- Visually inspected `12_race_track_dark.png`, `13_race_track_light.png`, `27_race_account_dark.png`, and `28_race_account_light.png`

@@ -68,6 +68,7 @@ export type SyncStatus = 'guest' | 'syncing' | 'synced' | 'offline'
 interface AuthContextValue {
   configured: boolean
   loading: boolean
+  signingIn: boolean
   user: User | null
   session: Session | null
   profile: CloudProfile | null
@@ -88,6 +89,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue>({
   configured: isSupabaseConfigured,
   loading: false,
+  signingIn: false,
   user: null,
   session: null,
   profile: null,
@@ -178,6 +180,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<CloudProfile | null>(null)
   const [cloudResults, setCloudResults] = useState<CloudTypingResult[]>([])
   const [loading, setLoading] = useState<boolean>(Boolean(supabase))
+  const [signingIn, setSigningIn] = useState(false)
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(supabase ? 'offline' : 'guest')
   const debounceRef = useRef<number | null>(null)
   const mergingRef = useRef(false)
@@ -358,6 +361,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let alive = true
+    // Strip stale OAuth error params safely if user cancelled Google consent flow
+    try {
+      const url = new URL(window.location.href)
+      if (url.searchParams.has('error') || url.searchParams.has('error_description')) {
+        url.searchParams.delete('error')
+        url.searchParams.delete('error_code')
+        url.searchParams.delete('error_description')
+        history.replaceState(history.state, '', url.href)
+      }
+    } catch {}
     void supabase.auth.getSession().then(({ data }) => {
       if (!alive) return
       const s = data.session ?? null
@@ -374,6 +387,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!alive) return
+      setSigningIn(false)
       setSession(nextSession)
       setUser(nextSession?.user ?? null)
       if (nextSession?.user) {
@@ -430,16 +444,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session, mergeAndHydrateProfile])
 
   const signInWithGoogle = useCallback(async () => {
-    if (!supabase) {
-      window.TyperoFeedback?.('Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable Google login.')
-      return
+    if (!supabase || signingIn) return
+    setSigningIn(true)
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}${window.location.pathname}` },
+      })
+      if (error) {
+        setSigningIn(false)
+        window.TyperoFeedback?.(error.message)
+      }
+    } catch {
+      setSigningIn(false)
     }
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: window.location.origin },
-    })
-    if (error) window.TyperoFeedback?.(error.message)
-  }, [])
+  }, [signingIn])
 
   const signOut = useCallback(async () => {
     if (!supabase) return
@@ -531,6 +550,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         configured: isSupabaseConfigured,
         loading,
+        signingIn,
         user,
         session,
         profile,

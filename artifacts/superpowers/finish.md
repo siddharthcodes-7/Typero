@@ -1,6 +1,5 @@
-# Finish Summary: Google Login, Cloud Progress Sync & Server-Side Anti-Cheat
+# Finish Summary: Missing Race VS Cars & Account Modal Glitch
 
-- **Supabase Client & Auth**: Installed `@supabase/supabase-js`, added `.env.example`, `src/lib/supabase.ts`, and `src/context/AuthContext.tsx` (optional Google Login, clean Guest fallback, Guest-to-Cloud merge, `"Signed in with Google — progress synced."` toast, debounced cloud sync).
-- **Schema & API**: Added `supabase/schema.sql` (`profiles`, `typing_results`, `blocklist`, strict RLS + trigger protection) and upgraded `api/submit-result.ts` & `api/account.ts`.
-- **UI & Profile**: Updated `AppShell.tsx`, `CloudSyncModal.tsx`, `ProfilePage.tsx`, `ProfileHero.tsx`, `profileStats.ts`, and typing modes without editing `src/components/liquid-glass/`.
-- **Verified**: `tsc --noEmit`, `npm run build` (`1.61s`), `npx vitest run` (`5/5`), and `npm test` (`16/16`) all passing; `.env*` and `.tmp/` verified ignored.
+- **Race VS Cars**: Fixed missing `xmlns="http://www.w3.org/2000/svg"` on `files/js/supercar.js`, added `createCarSvg()` fallback + default `#facc15` handling in `files/race-vs.js` and `SupercarSvg.tsx`, and added crisp lane/car SVG sizing + Aveno contrast in `src/styles.css`.
+- **Account Modal & Google Login UX**: Restored blurred dimmed backdrop (`backdrop-filter: blur(12px)` at `z-index: 40`), opaque Obsidian Dark & Aveno Light modal panels that preserve wide-dialog widths, native `Esc` + outside-click dismissal, and calm offline Guest Mode messaging in `CloudSyncModal.tsx`, `AuthContext.tsx`, and `src/lib/supabase.ts` without modifying `src/components/liquid-glass/`.
+- **Verified**: `tsc --noEmit`, `npm run build` (`1.48s`), `npx vitest run` (`5/5`), and `npm test` (`16/16`) all passing; `.gitignore`, `.vercelignore`, and `vercel.json` verified.

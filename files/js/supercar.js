@@ -14,7 +14,7 @@
     </g>`;
 
   window.TyperoSupercar = `
-    <svg viewBox="0 0 112 40" focusable="false" aria-hidden="true">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 40" width="112" height="40" focusable="false" aria-hidden="true">
       <path d="M4 28 7 20 24 18 41 10Q46 8 58 8Q69 8 78 14L86 18
         102 21Q108 22 109 27L107 32H6Z" fill="currentColor" stroke="var(--car-shade)" stroke-width="1.25"/>
       <path d="M3 18 18 17 26 18 22 20 5 20Z" fill="var(--car-shade)"/>
