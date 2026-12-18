@@ -24,3 +24,4 @@ Chronological development and verification notes for Typero.
 - Recorded xmlns SVG parsing fix and high-contrast Aveno Light bodywork tokens. (2026-12-18 12:45:00 +0530)
 - Documented Portal backdrop blur ordering and high-specificity opaque dialog panels. (2026-12-18 14:20:00 +0530)
 - Updated public/t-logo and legacy HTML icon assets to the keycap {T} emblem. (2026-12-18 15:50:00 +0530)
+- Confirmed 16 end-to-end Playwright specs and Vitest suites passing across both themes. (2026-12-18 17:00:00 +0530)
