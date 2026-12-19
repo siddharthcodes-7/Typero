@@ -25,3 +25,6 @@ Chronological development and verification notes for Typero.
 - Documented Portal backdrop blur ordering and high-specificity opaque dialog panels. (2026-12-18 14:20:00 +0530)
 - Updated public/t-logo and legacy HTML icon assets to the keycap {T} emblem. (2026-12-18 15:50:00 +0530)
 - Confirmed 16 end-to-end Playwright specs and Vitest suites passing across both themes. (2026-12-18 17:00:00 +0530)
+
+## 2026-12-19
+- Reviewed lazy-loaded runtime chunks (three.min, gsap, race-vs) for route isolation. (2026-12-19 09:15:00 +0530)
