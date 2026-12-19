@@ -28,3 +28,4 @@ Chronological development and verification notes for Typero.
 
 ## 2026-12-19
 - Reviewed lazy-loaded runtime chunks (three.min, gsap, race-vs) for route isolation. (2026-12-19 09:15:00 +0530)
+- Verified aria-labelledby titles, native DialogBackdrop dismissal, and focus restoration. (2026-12-19 11:00:00 +0530)
