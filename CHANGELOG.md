@@ -30,3 +30,4 @@ Chronological development and verification notes for Typero.
 - Reviewed lazy-loaded runtime chunks (three.min, gsap, race-vs) for route isolation. (2026-12-19 09:15:00 +0530)
 - Verified aria-labelledby titles, native DialogBackdrop dismissal, and focus restoration. (2026-12-19 11:00:00 +0530)
 - Audited --fg-primary, --accent-error, and --bg-elevated contrast ratios across pages. (2026-12-19 12:45:00 +0530)
+- Documented getBoundingClientRect caret positioning and zero-drift font readiness hooks. (2026-12-19 14:20:00 +0530)
