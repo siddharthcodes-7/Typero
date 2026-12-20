@@ -38,3 +38,4 @@ Chronological development and verification notes for Typero.
 - Logged localStorage integrity signatures to detect client-side score tampering. (2026-12-20 09:15:00 +0530)
 - Documented isTrusted keydown/beforeinput guards across Type and Race VS inputs. (2026-12-20 11:00:00 +0530)
 - Confirmed scaled WPM ceilings (380-450 WPM) protect high-speed legitimate typists. (2026-12-20 12:45:00 +0530)
+- Verified SHA-256 handle hashing and banned account read-only sandbox restrictions. (2026-12-20 14:20:00 +0530)
