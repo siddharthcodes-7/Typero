@@ -33,3 +33,6 @@ Chronological development and verification notes for Typero.
 - Documented getBoundingClientRect caret positioning and zero-drift font readiness hooks. (2026-12-19 14:20:00 +0530)
 - Logged per-key latency aggregation and bigram suggestion weighting in analytics. (2026-12-19 15:50:00 +0530)
 - Recorded scrollHeight <= innerHeight checks across Type, Learn, and Race views. (2026-12-19 17:00:00 +0530)
+
+## 2026-12-20
+- Logged localStorage integrity signatures to detect client-side score tampering. (2026-12-20 09:15:00 +0530)
