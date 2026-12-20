@@ -36,3 +36,4 @@ Chronological development and verification notes for Typero.
 
 ## 2026-12-20
 - Logged localStorage integrity signatures to detect client-side score tampering. (2026-12-20 09:15:00 +0530)
+- Documented isTrusted keydown/beforeinput guards across Type and Race VS inputs. (2026-12-20 11:00:00 +0530)
