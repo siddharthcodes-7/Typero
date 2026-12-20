@@ -40,3 +40,4 @@ Chronological development and verification notes for Typero.
 - Confirmed scaled WPM ceilings (380-450 WPM) protect high-speed legitimate typists. (2026-12-20 12:45:00 +0530)
 - Verified SHA-256 handle hashing and banned account read-only sandbox restrictions. (2026-12-20 14:20:00 +0530)
 - Recorded deterministic max/union merge rules for Learn units, settings, and Garage items. (2026-12-20 15:50:00 +0530)
+- Confirmed /((?!api/).*) rewrite preserves serverless API endpoints alongside Vite routes. (2026-12-20 17:00:00 +0530)
