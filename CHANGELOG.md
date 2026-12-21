@@ -41,3 +41,6 @@ Chronological development and verification notes for Typero.
 - Verified SHA-256 handle hashing and banned account read-only sandbox restrictions. (2026-12-20 14:20:00 +0530)
 - Recorded deterministic max/union merge rules for Learn units, settings, and Garage items. (2026-12-20 15:50:00 +0530)
 - Confirmed /((?!api/).*) rewrite preserves serverless API endpoints alongside Vite routes. (2026-12-20 17:00:00 +0530)
+
+## 2026-12-21
+- Mapped 1-10 through 270+ WPM matchmaking brackets for balanced Race VS lobbies. (2026-12-21 09:15:00 +0530)
