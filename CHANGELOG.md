@@ -47,3 +47,4 @@ Chronological development and verification notes for Typero.
 - Defined signed-in 10-race average vs Guest 1-race / 40 WPM baseline calculation. (2026-12-21 11:00:00 +0530)
 - Specified instant bracket promotion when latest race exceeds prior average by >=40 WPM. (2026-12-21 12:45:00 +0530)
 - Planned single requestAnimationFrame loop with 0.1s dt clamp and 5 chars = 1 word pacing. (2026-12-21 14:20:00 +0530)
+- Defined 0.25s-0.55s reaction lag, +-10% cadence waves, and 140ms-280ms mistype stalls. (2026-12-21 15:50:00 +0530)
