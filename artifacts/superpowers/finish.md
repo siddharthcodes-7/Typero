@@ -1,4 +1,5 @@
-# Finish Summary: Logo Pack Update (`typing-logo-pack.zip`)
+# Finish Summary: Race VS Nitro Type WPM-Zone Refactor
 
-- **Updated Logo Assets**: Replaced browser favicons, PNG/SVG app icons, `apple-touch-icon.png` (`180x180`), and share-card image (`icon-192.png`) across `public/t-logo/`, `files/assets/logo/`, `index.html`, legacy HTML files, and `files/js/share-card.js` while keeping the navbar `.wordmark` text-only (`typero`).
-- **Verified**: `tsc --noEmit`, `npm run build` (`3.90s`), `npx vitest run` (`5/5`), and `npm test` (`16/16`) all passing after final edits; `.tmp/` cleaned up cleanly and zero `.env*` secrets or `src/components/liquid-glass/` edits present.
+- **Engine**: Created [nitroTypeEngine.ts](file:///c:/ALL%20app/typing/src/utils/nitroTypeEngine.ts) and [nitroTypeEngine.test.ts](file:///c:/ALL%20app/typing/tests/race/nitroTypeEngine.test.ts) (7/7 tests passing).
+- **Race VS Integration**: Connected `TyperoNitroEngine` (`runtime.ts`), signed-in 10-race WPM feed (`AuthContext.tsx`), 5-car track + `Zone` badge + no-transition rAF loop + WPM-scaled passages + strict `finishTimeMs` ranking (`files/race-vs.js`, `RaceArena.tsx`, `src/styles.css`, `files/race-vs.css`, `files/race-vs.html`).
+- **Verified**: `tsc --noEmit`, `npm run build` (`1.85s`), `npx vitest run` (`12/12`), and `npm test` (`16/16`) all passing; deployed cleanly via GitHub push & Vercel production.

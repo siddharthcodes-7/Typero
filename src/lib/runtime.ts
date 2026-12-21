@@ -7,6 +7,7 @@ import {
   type RunMetricsInput,
   type TelemetrySnapshot,
 } from '@/lib/antiCheat'
+import * as nitroTypeEngine from '@/utils/nitroTypeEngine'
 import snippets from '../../files/snippets.js?url'
 import typing from '../../files/script.js?url'
 import typingUI from '../../files/ui.js?url'
@@ -131,6 +132,8 @@ declare global {
       isPlausibleScore: (wpm: unknown, rawWpm?: unknown, accuracy?: unknown) => boolean
       sanitizeUsername: (raw: string | null | undefined, fallback?: string) => string
     }
+    TyperoNitroEngine?: typeof nitroTypeEngine
+    TyperoCloudRaceWpms?: number[] | null
   }
 }
 
@@ -158,6 +161,7 @@ export async function pageRuntime(route: Route) {
     await script(handRig)
     await script(handPractice)
   } else if (route === 'race') {
+    window.TyperoNitroEngine = nitroTypeEngine
     await script(snippets)
     await script(race)
   } else if (route === 'profile') {

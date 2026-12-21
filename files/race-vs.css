@@ -177,9 +177,9 @@
   position: absolute;
   inset: 0 var(--car-width) 0 0;
   transform: translateX(var(--position, 0%));
-  transition: transform 230ms linear;
+  transition: none;
+  will-change: transform;
 }
-.race-lane[data-status="pit"] .lane-motion { transition: none; }
 .lane-car { position: absolute; width: var(--car-width); top: 50%; transform: translateY(-50%); z-index: 1; }
 .lane-car { color: var(--car); }
 .lane-car, .reward-car-preview {

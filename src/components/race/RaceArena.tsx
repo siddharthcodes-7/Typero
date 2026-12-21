@@ -59,6 +59,7 @@ function ScoreBoards() {
       <div className="race-board-title">
         <h2 id="scores-title">Leaderboards</h2>
         <span className="race-best-pill font-mono-tabular">Best <strong id="race-best">0</strong> WPM</span>
+        <span id="race-lobby-zone" className="race-best-pill font-mono-tabular">Zone <strong id="race-lobby-zone-label">36-40 WPM</strong></span>
       </div>
       <GlassTabs options={boardTabs} value={tab} aria-label="Leaderboard view" highlightClassName="glass-lens-color"
         onValueChange={selectTab} />
@@ -221,6 +222,7 @@ export function RaceArena({ ready }: { ready: boolean }) {
           <div className="start-bar-left">
             <button type="button" id="race-cancel" className="leave-race-btn">« Leave Race</button>
             <span className="race-mode-pill">{wordMode ? 'Words' : selectedLang}</span>
+            <span id="race-zone-badge" className="race-zone-pill">Zone: 36-40 WPM</span>
             <span id="race-lethal-badge" className="race-lethal-badge" hidden>Lethal · 0 mistakes</span>
             {hasRoom && <span className="race-room-chip">{privateState}</span>}
           </div>
@@ -231,7 +233,7 @@ export function RaceArena({ ready }: { ready: boolean }) {
           </div>
         </header>
 
-        <ol className="race-track" id="race-track" aria-label="Four race lanes" />
+        <ol className="race-track" id="race-track" aria-label="Five race lanes" />
 
         <div className="race-typing">
           <div className="race-typing-head">

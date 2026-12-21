@@ -16,17 +16,56 @@
   const typingHelp = "Use Enter for a new line.";
   const typoHelp = "Type the highlighted character or press Backspace.";
   const words = [
-    "A good tool makes the next step clear. Put the important information where people can see it, then give them enough room to make a decision. Details matter most when they help someone finish a real task.",
-    "The fastest way through a mistake is to slow down long enough to see it. Take a breath, find the wrong letter, and try again. A steady rhythm carries you farther than a burst of speed followed by a pause.",
-    "Good code makes its promises visible. A clear name says what a value means, a small function shows what can change, and a thoughtful test explains why the result matters.",
-    "Rain tapped against the workshop windows while the last train left the station. Inside, a lamp lit the desk and a small stack of notebooks. There was time for one more page before the lights went out.",
-    "Start with a small experiment. Write down what you expect to see, change one thing, and watch what happens. If the result surprises you, keep the surprise and try to explain it."
+    "A good tool makes the next step clear.",
+    "Put important details where people can see them cleanly.",
+    "Steady rhythm beats a burst of speed followed by a pause.",
+    "Slow down just enough to catch the wrong letter and recover.",
+    "Clear code makes every promise visible to the next reader.",
+    "A small function shows exactly what value can change next.",
+    "Thoughtful tests explain why a result matters before refactoring.",
+    "Rain tapped against the workshop window as the train pulled away.",
+    "Inside, a warm lamp lit the desk beside a stack of notebooks.",
+    "There was time for one calm lap before the evening lights dimmed.",
+    "Start with a small experiment and write down what you expect.",
+    "Change one variable at a time and watch how the numbers shift.",
+    "Strong habits compound when every keystroke feels unhurried.",
+    "Keep your eyes one word ahead so the fingers stay relaxed.",
+    "Accuracy builds velocity naturally across long stretches of text.",
+    "Finish cleanly through the final period without rushing the turn."
   ];
+  const nitroFallback = {
+    getNitroMatchmakingWpm(list, isGuest, def = 40) {
+      const valid = (list || []).filter(n => Number.isFinite(n) && n > 0);
+      if (!valid.length) return def;
+      if (isGuest) return Math.max(10, Math.round(valid[valid.length - 1]));
+      const slice = valid.slice(-10);
+      return Math.max(10, Math.round(slice.reduce((s, n) => s + n, 0) / slice.length));
+    },
+    getNitroWpmZone: w => ({ min: 36, max: 40, label: Math.max(10, Math.round(w || 40)) + " WPM" }),
+    getNitroTargetPassageChars: w => Math.min(480, Math.max(90, Math.round(((w || 40) * 5 / 60) * 30))),
+    createNitroBots: (w, opts) => {
+      const count = opts?.count ?? 4;
+      const names = ["Apex Bot", "Turbo Bot", "Clutch Bot", "Rookie Bot"];
+      const accs = [0.98, 0.96, 0.95, 0.93];
+      return Array.from({ length: count }, (_, i) => ({
+        id: "nt-" + (i + 1), name: names[i] || ("Bot " + (i + 1)), targetWpm: Math.max(10, w || 40),
+        accuracyTarget: accs[i] ?? 0.95, charIndex: 0, charAccumulator: 0, stallRemainingSec: 0,
+        progress: 0, liveWpm: 0, finishTimeMs: null, seed: (i + 1) * 17.13
+      }));
+    },
+    stepNitroBots: bots => bots,
+    rankNitroRacers: racers => [...racers].sort((a, b) =>
+      (a.finishTimeMs ?? Infinity) - (b.finishTimeMs ?? Infinity) ||
+      Number(Boolean(a.left)) - Number(Boolean(b.left)) ||
+      (b.progress ?? 0) - (a.progress ?? 0) ||
+      String(a.id || "").localeCompare(String(b.id || "")))
+  };
+  const nitro = () => window.TyperoNitroEngine || nitroFallback;
   const opponents = [
     ["kenji_dev", "🇯🇵"], ["lena.cpp", "🇩🇪"], ["mateus_js", "🇧🇷"], ["ada_lines", "🇬🇧"],
     ["mei_codes", "🇸🇬"], ["varun.dev", "🇮🇳"], ["sofie_keys", "🇸🇪"], ["noah.dev", "🇨🇦"]
   ];
-  const carColors = ["#facc15", "#30d158", "#e63946", "#38bdf8"];
+  const carColors = ["#facc15", "#30d158", "#e63946", "#38bdf8", "#a855f7"];
   const historyKey = "typero.race.history";
   const protocol = "typero-race-v1";
   const maxRaceMs = 180_000;
@@ -54,8 +93,8 @@
     const seconds = Math.floor(Math.max(0, ms) / 1000);
     return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   };
-  const ordinal = number => ["1st", "2nd", "3rd", "4th"][number - 1];
-  const medal = ["🥇", "🥈", "🥉", ""];
+  const ordinal = number => ["1st", "2nd", "3rd", "4th", "5th"][number - 1];
+  const medal = ["🥇", "🥈", "🥉", "", ""];
   const wpm = (count, ms) => clamp(Math.round(count * 12_000 / Math.max(1000, ms)), 0, window.TyperoAntiCheat?.MAX_NET_WPM ?? 320);
 
   function buildLaneNode() {
@@ -168,6 +207,8 @@
   let mistakes = 0;
   let lastProgress = -Infinity;
   let lastPaint = 0;
+  let lastFrame = 0;
+  let rafId = 0;
   let historyMemory = [];
   let channel;
   let socket;
@@ -303,7 +344,7 @@
       return saved.slice(0, 80).filter(score =>
         score && isId(score.race) && isId(score.player) && boundedHandle(score.name) &&
         within(score.wpm, window.TyperoAntiCheat?.MAX_NET_WPM ?? 450) && within(score.accuracy, 100) &&
-        (score.dnf === true || (within(score.place, 4) && score.place > 0)) && unit(score.date)
+        (score.dnf === true || (within(score.place, 5) && score.place > 0)) && unit(score.date)
       );
     } catch { return historyMemory; }
   }
@@ -357,13 +398,35 @@
       rows.push(row);
     }
     $("race-scores").replaceChildren(...rows);
+    updateZoneBadge(historyPace());
   }
 
-  async function choosePassage(key) {
+  function updateZoneBadge(wpmValue) {
+    const zone = nitro().getNitroWpmZone(wpmValue);
+    const trackBadge = $("race-zone-badge");
+    if (trackBadge) trackBadge.textContent = "Zone: " + zone.label;
+    const lobbyLabel = $("race-lobby-zone-label");
+    if (lobbyLabel) lobbyLabel.textContent = zone.label;
+  }
+
+  function buildScaledWordsPassage(targetChars) {
+    const step = 1 + Math.floor(Math.random() * (words.length - 1));
+    previousWord = (previousWord + step) % words.length;
+    const picked = [];
+    let total = 0;
+    for (let offset = 0; offset < words.length; offset++) {
+      const sentence = words[(previousWord + offset) % words.length];
+      if (picked.length > 0 && total + 1 + sentence.length > 480) break;
+      picked.push(sentence);
+      total = picked.join(" ").length;
+      if (total >= targetChars) break;
+    }
+    return picked.join(" ");
+  }
+
+  async function choosePassage(key, targetChars) {
     if (key === "words") {
-      const step = 1 + Math.floor(Math.random() * (words.length - 1));
-      previousWord = (previousWord + step) % words.length;
-      return { text: words[previousWord], title: "Words" };
+      return { text: buildScaledWordsPassage(targetChars), title: "Words" };
     }
     const pool = await Promise.race([
       loadPool(key, "Easy"),
@@ -373,7 +436,15 @@
     const item = nextSnippetFromPool(pool, lastTitle);
     lastTitle = item.title;
     const code = item.code.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").trimEnd();
-    const excerpt = code.split("\n").slice(0, 12).join("\n").slice(0, 460).trimEnd();
+    const lines = code.split("\n").slice(0, 12);
+    const limit = clamp(Math.max(180, targetChars), 180, 480);
+    const kept = [];
+    for (const line of lines) {
+      const candidate = [...kept, line].join("\n");
+      if (kept.length >= 2 && candidate.length > limit) break;
+      kept.push(line);
+    }
+    const excerpt = (kept.join("\n") || lines.join("\n")).slice(0, 480).trimEnd();
     return { text: excerpt, title: key + " · " + item.title.slice(0, 70) };
   }
 
@@ -409,18 +480,28 @@
   }
 
   function paintLobby() {
-    const peers = lobbyCandidates().filter(entry => entry.id !== id).slice(0, 3);
+    const peers = lobbyCandidates().filter(entry => entry.id !== id).slice(0, lanes.length - 1);
     const elapsed = performance.now() - search.since;
+    const previewBots = nitro().createNitroBots(historyPace(), { count: lanes.length - 1 });
     paintLane(0, { name: search.offer.name, own: true });
     for (let i = 1; i < lanes.length; i++) {
       const peer = peers[i - 1];
-      const [name, flag] = opponents[(search.seed + i - 1) % opponents.length];
-      paintLane(i, peer || (elapsed >= 480 + 340 * (i - 1) ? { name, flag, bot: true } : null));
+      const preview = previewBots[i - 1];
+      paintLane(i, peer || (elapsed >= 360 + 280 * (i - 1) ? { name: preview?.name || ("Bot " + i), bot: true } : null));
     }
+  }
+
+  function paintLaneMotion(index, racer) {
+    const lane = lanes[index];
+    if (!lane) return;
+    const total = Math.max(1, race?.text?.length || 1);
+    const pct = racer && race ? clamp(racer.progress ?? (racer.count * 100 / total), 0, 100) : 0;
+    lane.motion.style.setProperty("--position", pct.toFixed(3) + "%");
   }
 
   function paintLane(index, racer) {
     const lane = lanes[index];
+    if (!lane) return;
     lane.lane.dataset.status = racer?.crashed ? "crashed" : !racer ? "waiting" : !race ? "pit" : "racing";
     const velocity = race && !race.ended && phase !== "countdown" && racer?.wpm > 0 &&
       racer.done == null && !racer.left && !racer.crashed ? racer.wpm : 0;
@@ -438,44 +519,39 @@
       }
     }
     lane.car.classList.toggle("is-crashed", Boolean(racer?.crashed));
-    lane.name.textContent = racer ? (racer.flag ? racer.flag + " " : "") + "@" + racer.name : "Open lane";
+    lane.name.textContent = !racer ? "Open lane" : racer.bot ? racer.name : (racer.flag ? racer.flag + " " : "") + "@" + racer.name;
     lane.kind.textContent = !racer ? "" : racer.own ? "YOU" : racer.bot ? "BOT" : racer.crashed ? "DNF" : racer.left ? "LEFT" : "LIVE";
     lane.kind.hidden = !racer;
     lane.speed.textContent = racer?.crashed ? "CRASHED" : (racer?.wpm || 0) + " WPM";
-    lane.place.textContent = racer?.done != null ? (medal[racer.place - 1] + " " + ordinal(racer.place)).trim() : "";
-    lane.motion.style.setProperty("--position", (racer && race ? racer.count * 100 / race.text.length : 0) + "%");
-  }
-
-  function seededRandom(seed) {
-    let state = seed >>> 0;
-    return () => {
-      state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-      return state / 4294967296;
-    };
+    lane.place.textContent = racer?.done != null && racer.place ? (medal[racer.place - 1] + " " + ordinal(racer.place)).trim() : "";
+    paintLaneMotion(index, racer);
   }
 
   function botRacers(packet) {
-    const seed = parseInt(packet.key.slice(0, 8), 16);
-    const random = seededRandom(seed);
-    return Array.from({ length: 4 - packet.members.length }, (_, index) => {
-      const nextName = (seed + index) % opponents.length;
-      const [name, flag] = opponents[nextName];
-      const pace = clamp(packet.pace + [-12, 3, 20][index] + (random() - 0.5) * 10, 42, 115);
-      let at = 300 + random() * 420;
-      const marks = [0];
-      for (let i = 0; i < packet.text.length; i++) {
-        const char = packet.text[i];
-        at += 12_000 / pace * (.69 + random() * .64 + Math.sin(i / 9 + index) * .17);
-        if (/[.,;:{}()[\]\n]/.test(char)) at += 75 + random() * 100;
-        if (random() < .032) at += 260 + random() * 120;
-        marks.push(at);
-      }
-      return { id: "bot-" + index, name, flag, bot: true, marks };
-    });
+    const botCount = Math.max(0, lanes.length - packet.members.length);
+    return nitro().createNitroBots(packet.pace, { count: botCount }).map(bot => ({
+      ...bot,
+      bot: true,
+      accuracy: Math.round(bot.accuracyTarget * 100)
+    }));
   }
 
   function makeRacer(entry) {
-    return { ...entry, count: 0, accuracy: 100, wpm: 0, done: null, seq: 0, place: null };
+    return {
+      count: 0,
+      progress: 0,
+      accuracy: 100,
+      wpm: 0,
+      liveWpm: 0,
+      done: null,
+      finishTimeMs: null,
+      seq: 0,
+      place: null,
+      charIndex: 0,
+      charAccumulator: 0,
+      stallRemainingSec: 0,
+      ...entry
+    };
   }
 
   function acceptStart(packet, startAt = performance.now() + packet.delay) {
@@ -490,6 +566,7 @@
       antiCheat: window.TyperoAntiCheat?.createSession?.() || null
     };
     search = null;
+    updateZoneBadge(packet.pace);
     setPhase("countdown");
     setPassage(packet.text, packet.title);
     $("race-help").textContent = race.lethal ? "One mistake ends the race." : typingHelp;
@@ -502,17 +579,22 @@
     const packet = {
       type: "start", key: search.offer.ticket, mode: search.offer.mode, lethal: search.offer.lethal,
       revision: 0, delay: 3150,
-      members: candidates.slice(0, 4).map(({ id: player, ticket, name }) => ({ id: player, ticket, name })),
+      members: candidates.slice(0, lanes.length).map(({ id: player, ticket, name }) => ({ id: player, ticket, name })),
       text: search.passage.text, title: search.passage.title,
-      pace: historyPace()
+      pace: search.pace
     };
     broadcast(packet);
     acceptStart(packet);
   }
 
   function historyPace() {
-    const scores = loadHistory().filter(score => !score.dnf && score.name === username()).slice(0, 10);
-    return scores.length ? clamp(Math.round(scores.reduce((sum, score) => sum + score.wpm, 0) / scores.length), 42, 115) : 65;
+    const cloudWpms = Array.isArray(window.TyperoCloudRaceWpms) ? window.TyperoCloudRaceWpms : null;
+    if (cloudWpms !== null) {
+      return nitro().getNitroMatchmakingWpm(cloudWpms, false, 40);
+    }
+    const scores = loadHistory().filter(score => !score.dnf && score.name === username())
+      .sort((a, b) => a.date - b.date).map(score => score.wpm);
+    return nitro().getNitroMatchmakingWpm(scores, true, 40);
   }
 
   function leaveRace() {
@@ -548,7 +630,8 @@
     lastPaint = 0;
     setStatus("Ready to race");
     setPassage("", mode === "words" ? "Passage" : raceMode());
-    for (let i = 0; i < 4; i++) paintLane(i, i === 0 ? { name: username(), own: true } : null);
+    for (let i = 0; i < lanes.length; i++) paintLane(i, i === 0 ? { name: username(), own: true } : null);
+    updateZoneBadge(historyPace());
   }
 
   async function startMatch() {
@@ -556,14 +639,17 @@
     readyLobby();
     const version = generation;
     const key = raceMode();
+    const pace = historyPace();
+    const targetChars = nitro().getNitroTargetPassageChars(pace);
+    updateZoneBadge(pace);
     setPhase("loading");
     setStatus("Finding racers…");
-    const selected = await choosePassage(key);
+    const selected = await choosePassage(key, targetChars);
     if (version !== generation || !selected) return;
     TyperoProgress.start?.("race");
     const since = performance.now();
     const offer = { id, ticket: uid(), name: username(), mode: key, lethal: lethalMode, at: Date.now() };
-    search = { offer, since, sent: since, passage: selected, seed: parseInt(offer.ticket.slice(0, 8), 16),
+    search = { offer, pace, since, sent: since, passage: selected, seed: parseInt(offer.ticket.slice(0, 8), 16),
       candidates: new Map([[id, { ...offer, seen: since }]]) };
     const mod = moderationState();
     if (mod.banned || mod.lbOptOut) {
@@ -585,10 +671,10 @@
     const ticket = search?.offer.ticket ?? race?.local.ticket;
     if (!current || packet.mode !== current.mode || packet.lethal !== current.lethal || !isId(packet.key) ||
         !unit(packet.revision) || !within(packet.delay, 3150) || packet.delay < 650 ||
-        typeof packet.text !== "string" || !packet.text.trim() || packet.text.length > 460 ||
+        typeof packet.text !== "string" || !packet.text.trim() || packet.text.length > 560 ||
         typeof packet.title !== "string" || packet.title.length > 90 ||
-        !within(packet.pace, 115) || packet.pace < 42 ||
-        !Array.isArray(packet.members) || packet.members.length < 2 || packet.members.length > 4) return false;
+        !within(packet.pace, 320) || packet.pace < 10 ||
+        !Array.isArray(packet.members) || packet.members.length < 2 || packet.members.length > lanes.length) return false;
     const members = packet.members;
     return members.every(member => member && isId(member.id) && isId(member.ticket) && boundedHandle(member.name)) &&
       new Set(members.map(member => member.id)).size === members.length &&
@@ -605,7 +691,7 @@
     if (existing?.ticket === offer.ticket) return;
     const members = packet.members.filter(member =>
       member.id !== offer.id && !grid.find(player => player.id === member.id)?.left);
-    if (members.length >= 4) return;
+    if (members.length >= lanes.length) return;
     members.push({ id: offer.id, ticket: offer.ticket, name: offer.name });
     const updated = { ...packet, members, delay, revision: packet.revision + 1 };
     broadcast(updated);
@@ -665,12 +751,17 @@
     peer.seq = packet.seq;
     peer.left = false;
     peer.count = packet.count;
+    peer.progress = race.text.length > 0 ? clamp(packet.count * 100 / race.text.length, 0, 100) : 0;
     peer.accuracy = packet.accuracy;
     peer.wpm = wpm(packet.count, packet.elapsed);
     if (crash) {
       peer.crashed = true;
       peer.left = true;
-    } else if (packet.count === race.text.length) peer.done = packet.elapsed;
+    } else if (packet.count === race.text.length) {
+      peer.done = packet.elapsed;
+      peer.finishTimeMs = packet.elapsed;
+      peer.progress = 100;
+    }
   }
 
   socket?.addEventListener("message", event => {
@@ -682,22 +773,26 @@
   });
 
   function rankGrid() {
-    const ordered = [...race.grid].sort((a, b) =>
-      (a.done ?? Infinity) - (b.done ?? Infinity) ||
-      Number(Boolean(a.left)) - Number(Boolean(b.left)) ||
-      b.count - a.count || a.id.localeCompare(b.id));
+    const ordered = nitro().rankNitroRacers(race.grid);
     ordered.forEach((racer, i) => { racer.place = i + 1; });
   }
 
-  function advanceBots(elapsed) {
-    for (const bot of race.grid) {
-      if (!bot.bot || bot.done != null) continue;
-      while (bot.count < race.text.length && bot.marks[bot.count + 1] <= elapsed) bot.count++;
-      if (bot.count === race.text.length) {
-        bot.done = Math.round(bot.marks.at(-1));
-        bot.accuracy = 96 + Number(bot.id.at(-1));
-      }
-      bot.wpm = wpm(bot.count, bot.done ?? elapsed);
+  function advanceBots(elapsed, dtSec) {
+    const activeBots = race.grid.filter(racer => racer.bot);
+    if (!activeBots.length) return;
+    const stepped = nitro().stepNitroBots(activeBots, race.text.length, elapsed, dtSec);
+    for (let i = 0; i < activeBots.length; i++) {
+      const bot = activeBots[i];
+      const next = stepped[i];
+      bot.charIndex = next.charIndex;
+      bot.charAccumulator = next.charAccumulator;
+      bot.stallRemainingSec = next.stallRemainingSec;
+      bot.progress = next.progress;
+      bot.liveWpm = next.liveWpm;
+      bot.finishTimeMs = next.finishTimeMs;
+      bot.count = next.charIndex;
+      bot.wpm = next.liveWpm;
+      bot.done = next.finishTimeMs;
     }
   }
 
@@ -709,33 +804,37 @@
       accuracy: local.accuracy, seq: ++local.seq });
   }
 
-  function paintRace(elapsed) {
+  function paintRace(elapsed, dtSec = 0) {
     const local = race.local;
-    if (local.done == null && !local.crashed) local.wpm = wpm(local.count, elapsed);
-    if (!local.result && !local.crashed) {
-      TyperoAnalytics.sample(race.telemetry, elapsed/1000, local.wpm, wpm(attempts,elapsed));
+    if (local.done == null && !local.crashed) {
+      local.wpm = wpm(local.count, elapsed);
+      local.progress = race.text.length > 0 ? clamp(local.count * 100 / race.text.length, 0, 100) : 0;
     }
-    advanceBots(elapsed);
+    if (!local.result && !local.crashed && phase === "racing") {
+      TyperoAnalytics.sample(race.telemetry, elapsed / 1000, local.wpm, wpm(attempts, elapsed));
+    }
+    advanceBots(elapsed, dtSec);
     rankGrid();
     race.grid.forEach((racer, i) => paintLane(i, racer));
     $("race-clock").textContent = time(local.stoppedAt ?? local.done ?? elapsed);
     $("race-wpm").textContent = local.wpm;
     $("race-accuracy").textContent = local.accuracy + "%";
-    $("race-progress").textContent = Math.floor(100 * local.count / race.text.length) + "%";
-    $("race-position").textContent = local.crashed ? "DNF" : race.grid.some(racer => racer.count) ? ordinal(local.place) + " / 4" : "—";
+    $("race-progress").textContent = Math.floor(local.progress) + "%";
+    $("race-position").textContent = local.crashed ? "DNF" : race.grid.some(racer => racer.count) ? ordinal(local.place) + " / " + race.grid.length : "—";
     if (local.done != null && !local.invalidated && local.savedPlace !== local.place) {
       local.savedPlace = local.place;
       $("race-result").textContent = ordinal(local.place) + " place";
       const mod = moderationState();
       if (!mod.banned && !mod.lbOptOut) {
         saveResult(race, local);
-        if (race.lethal) TyperoProgress.lethalWin(race.key,local.place===1);
+        if (race.lethal) TyperoProgress.lethalWin(race.key, local.place === 1);
       }
     }
   }
 
-  function tick() {
-    const now = performance.now();
+  function tick(now = performance.now()) {
+    const dtSec = lastFrame ? (now - lastFrame) / 1000 : 0;
+    lastFrame = now;
     if (phase === "search") {
       const elapsed = now - search.since;
       const candidates = lobbyCandidates();
@@ -746,7 +845,10 @@
           search.sent = now;
           broadcast({ type: "offer", offer: search.offer });
         }
-        paintLobby();
+        if (now - lastPaint >= 90) {
+          lastPaint = now;
+          paintLobby();
+        }
       }
       return;
     }
@@ -759,6 +861,7 @@
       }
       setPhase("racing");
       setStatus("Go!", "go");
+      lastPaint = 0;
       const typing = input.closest(".race-typing");
       const bounds = typing.getBoundingClientRect();
       const telemetryEl = document.querySelector(".race-telemetry");
@@ -769,14 +872,37 @@
       focusRaceInput();
       if (document.activeElement !== input) requestAnimationFrame(focusRaceInput);
     }
-    if (now - lastPaint < 235) return;
-    lastPaint = now;
-    const elapsed = Math.min(maxRaceMs, Math.floor(now - race.startAt));
+    const elapsed = clamp(now - race.startAt, 0, maxRaceMs);
     if (phase === "racing" && elapsed > 1500) setStatus("Race in progress", "faded");
-    paintRace(elapsed);
-    if (phase === "racing" && race.local.seq > 0) announceProgress(elapsed);
+    if (phase === "racing" || phase === "finished") {
+      advanceBots(elapsed, dtSec);
+      rankGrid();
+      race.grid.forEach((racer, i) => paintLaneMotion(i, racer));
+    }
+    if (now - lastPaint >= 95) {
+      lastPaint = now;
+      if (race.local.done == null && !race.local.crashed) {
+        race.local.wpm = wpm(race.local.count, elapsed);
+        race.local.progress = race.text.length > 0 ? clamp(race.local.count * 100 / race.text.length, 0, 100) : 0;
+      }
+      if (!race.local.result && !race.local.crashed && phase === "racing") {
+        TyperoAnalytics.sample(race.telemetry, elapsed / 1000, race.local.wpm, wpm(attempts, elapsed));
+      }
+      race.grid.forEach((racer, i) => paintLane(i, racer));
+      $("race-clock").textContent = time(race.local.stoppedAt ?? race.local.done ?? elapsed);
+      $("race-wpm").textContent = race.local.wpm;
+      $("race-accuracy").textContent = race.local.accuracy + "%";
+      $("race-progress").textContent = Math.floor(race.local.progress) + "%";
+      $("race-position").textContent = race.local.crashed ? "DNF" : race.grid.some(racer => racer.count) ? ordinal(race.local.place) + " / " + race.grid.length : "—";
+      if (race.local.done != null && !race.local.invalidated && race.local.savedPlace !== race.local.place) {
+        race.local.savedPlace = race.local.place;
+        $("race-result").textContent = ordinal(race.local.place) + " place";
+      }
+      if (phase === "racing" && race.local.seq > 0) announceProgress(elapsed);
+    }
     if (elapsed >= maxRaceMs || race.grid.every(racer => racer.done != null || racer.left)) {
       race.ended = true;
+      rankGrid();
       race.grid.forEach((racer, i) => paintLane(i, racer));
       if (phase === "racing") {
         setPhase("finished");
@@ -915,6 +1041,7 @@
     if (invalid && !race.lethal) input.setSelectionRange(count, previousInput.length);
     const local = race.local;
     local.count = count;
+    local.progress = race.text.length > 0 ? clamp(count * 100 / race.text.length, 0, 100) : 0;
     local.accuracy = attempts ? Math.round((attempts - mistakes) * 100 / attempts) : 100;
     local.wpm = wpm(count, elapsed);
     const extraLetter = invalid && !race.lethal && race.packet.mode === "words" &&
@@ -928,6 +1055,8 @@
       triggerLethalCrash(race.text[count], value[count], elapsed);
     } else if (value === race.text) {
       local.done = Math.max(100, elapsed);
+      local.finishTimeMs = local.done;
+      local.progress = 100;
       local.date = Date.now();
       const rawSpeed = wpm(attempts, elapsed);
       const verdict = race.antiCheat ? race.antiCheat.evaluate({
@@ -1163,8 +1292,15 @@
     }
     if (event.key === "typero.garage.v1") syncGarage();
   });
-  window.addEventListener("pagehide", leaveRace);
-  window.addEventListener("pageshow", event => { if (event.persisted) readyLobby(); });
+  window.addEventListener("pagehide", () => {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+    leaveRace();
+  });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) readyLobby();
+    if (!rafId) startRafLoop();
+  });
   const badgeEl = $("typeroUserBadge");
   if (badgeEl) badgeEl.textContent = "@" + username();
   applyTheme(document.documentElement.dataset.theme);
@@ -1177,5 +1313,15 @@
   window.addEventListener("typero:save",event=>{
     if(event.detail==="typero.garage.v1")syncGarage();
   });
-  setInterval(tick, 90);
+  window.addEventListener("typero:race-history", () => updateZoneBadge(historyPace()));
+  function startRafLoop() {
+    cancelAnimationFrame(rafId);
+    lastFrame = performance.now();
+    const step = now => {
+      tick(now);
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+  }
+  startRafLoop();
 })();

@@ -767,7 +767,9 @@ test('normal race accepts input at Go and recovers from the first typo', async (
   await page.keyboard.type(text.slice(firstSpace + 1, firstSpace + 16))
   await expect(page.locator('#race-wpm')).not.toHaveText('0')
   await expect(page.locator('#race-progress')).not.toHaveText('0%')
-  await expect(page.locator('#race-position')).toHaveText(/(?:st|nd|rd|th) \/ 4/)
+  await expect(page.locator('#race-position')).toHaveText(/(?:st|nd|rd|th) \/ 5/)
+  await expect(page.locator('#race-zone-badge')).toHaveText(/Zone: (?:\d+-\d+|270\+) WPM/)
+  await expect(page.locator('.lane-motion').first()).toHaveCSS('transition-property', 'none')
   await expect.poll(() => page.locator('.race-lane').first().locator('.lane-motion').evaluate(el =>
     parseFloat((el as HTMLElement).style.getPropertyValue('--position')))).toBeGreaterThan(0)
 })
@@ -810,7 +812,7 @@ test('private race invitation, synced passage, Lethal crash, and Garage', async 
   await expect(page.locator('.workspace-rail')).toHaveCount(0)
   await expect(page.locator('.race-lobby-wrap')).toBeVisible()
   await expect(page.locator('.race-track-wrap')).toBeHidden()
-  await expect(page.locator('#race-track .race-lane')).toHaveCount(4)
+  await expect(page.locator('#race-track .race-lane')).toHaveCount(5)
   await expect(page.locator('body')).toHaveAttribute('data-race-phase', 'idle')
   await page.getByRole('switch', {name: 'Lethal mode'}).click()
   await expect(page.locator('body')).toHaveAttribute('data-lethal', 'true')
@@ -842,8 +844,9 @@ test('private race invitation, synced passage, Lethal crash, and Garage', async 
   expect(trackBox!.width).toBeGreaterThanOrEqual(700)
   expect(trackBox!.y + trackBox!.height).toBeLessThanOrEqual(typingBox!.y + 2)
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
-  await expect(page.locator('.lane-car svg')).toHaveCount(4)
-  for (let i = 0; i < 4; i++) {
+  await expect(page.locator('#race-zone-badge')).toHaveText('Zone: 36-40 WPM')
+  await expect(page.locator('.lane-car svg')).toHaveCount(5)
+  for (let i = 0; i < 5; i++) {
     const carSvg = page.locator('.lane-car svg').nth(i)
     await expect(carSvg).toBeVisible()
     const box = await carSvg.boundingBox()
@@ -851,7 +854,7 @@ test('private race invitation, synced passage, Lethal crash, and Garage', async 
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(16)
     expect(await carSvg.evaluate(el => el.namespaceURI)).toBe('http://www.w3.org/2000/svg')
   }
-  await expect(page.locator('.car-wheel')).toHaveCount(8)
+  await expect(page.locator('.car-wheel')).toHaveCount(10)
   await expect(page.locator('.race-caret')).toHaveClass(/is-active/)
   const passage = await page.locator('#race-passage').textContent()
   expect(await opponent.locator('#race-passage').textContent()).toBe(passage)

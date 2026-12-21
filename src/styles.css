@@ -713,9 +713,13 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
   font: 600 12px/1 var(--font-sans); transition: color .15s ease, border-color .15s ease;
 }
 .leave-race-btn:hover { color: var(--fg-primary); border-color: var(--border-strong); }
-.race-mode-pill, .race-room-chip {
+.race-mode-pill, .race-room-chip, .race-zone-pill {
   display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border-radius: 999px;
   background: var(--bg-elevated); color: var(--fg-secondary); font: 600 11px/1 var(--font-mono);
+}
+.race-zone-pill {
+  border: 1px solid var(--border-subtle);
+  color: var(--race-hot-text);
 }
 .start-bar .start-state { display: flex; align-items: center; gap: 10px; font: 600 12px/1 var(--font-mono); }
 .start-lights { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 999px; background: var(--bg-elevated); border: 1px solid var(--border-subtle); transition: opacity .45s ease; }
@@ -737,10 +741,10 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
   background: var(--race-road); border-block: 0; border-bottom: 1px solid var(--border-subtle);
 }
 .race-lane {
-  min-height: 56px;
-  padding: 10px 20px 8px;
+  min-height: 46px;
+  padding: 6px 20px 5px;
   border-bottom: 1px dashed var(--race-mark);
-  --car-width: clamp(68px, 8vw, 78px);
+  --car-width: clamp(64px, 7.5vw, 76px);
   overflow: visible;
 }
 .race-lane:last-child { border-bottom: 0; }
@@ -749,16 +753,21 @@ html[data-state=typing] .typing-controls:is(:hover,:focus-within) { opacity: 1; 
 [data-theme=dark] .race-lane:first-child .lane-kind { color: var(--accent-bright); }
 [data-theme=light] .race-lane:first-child .lane-name,
 [data-theme=light] .race-lane:first-child .lane-kind { color: #18181b; }
-.lane-head { font: 600 12px/1.3 var(--font-mono); margin-bottom: 2px; }
+.lane-head { font: 600 12px/1.25 var(--font-mono); margin-bottom: 1px; }
 .lane-score { min-width: 96px; justify-content: flex-end; gap: 10px; font-variant-numeric: tabular-nums; }
 .lane-speed { font-weight: 700; color: var(--fg-primary); }
-.lane-run { position: relative; height: 34px; min-height: 34px; overflow: visible; }
+.lane-run { position: relative; height: 28px; min-height: 28px; overflow: visible; }
+.lane-motion {
+  transition: none !important;
+  will-change: transform;
+}
 .lane-car {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
+  transition: none !important;
   width: var(--car-width);
-  height: 28px;
+  height: 24px;
   flex-shrink: 0;
   z-index: 10;
   display: block;
@@ -835,8 +844,11 @@ html[data-theme="light"] {
 .race-telemetry > div:first-child dd { color: var(--race-hot-text); }
 
 @media (max-height: 760px) {
-  .race-lane { padding-block: 7px 5px; }
-  .lane-run { height: 30px; }
+  .race-lane { min-height: 40px; padding-block: 4px; }
+  .lane-run { height: 24px; min-height: 24px; }
+  .lane-car { height: 22px; }
+  .race-passage { min-height: 148px; max-height: 168px; padding-block: 10px; }
+  .race-typing { padding-block: 10px; }
 }
 
 /* Inline finish banner */

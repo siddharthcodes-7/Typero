@@ -545,6 +545,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { delete w.TyperoCloudSubmit }
   }, [submitVerifiedResult])
 
+  // Expose last 10 signed-in Race VS WPMs (oldest -> newest) for Nitro Type matchmaking
+  useEffect(() => {
+    const w = window as unknown as Record<string, unknown>
+    w.TyperoCloudRaceWpms = user
+      ? cloudResults
+          .filter(r => r.mode === 'race' && Number.isFinite(r.wpm) && r.wpm > 0)
+          .slice(0, 10)
+          .reverse()
+          .map(r => r.wpm)
+      : null
+    window.dispatchEvent(new Event('typero:race-history'))
+  }, [user, cloudResults])
+
   return (
     <AuthContext.Provider
       value={{
