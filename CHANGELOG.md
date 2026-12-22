@@ -56,3 +56,4 @@ Chronological development and verification notes for Typero.
 - Exposed oldest-to-newest cloud race WPM slice from AuthContext onto TyperoCloudRaceWpms. (2026-12-22 12:45:00 +0530)
 - Expanded track grid to Player + 4 Nitro Bots with Zone badge above #race-track. (2026-12-22 14:20:00 +0530)
 - Removed transform transitions on .lane-motion/.lane-car for jitter-free rAF rendering. (2026-12-22 15:50:00 +0530)
+- Ordered completed racers strictly by finishTimeMs ascending before progress fallback. (2026-12-22 17:00:00 +0530)
