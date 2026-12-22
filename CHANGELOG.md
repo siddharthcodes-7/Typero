@@ -53,3 +53,4 @@ Chronological development and verification notes for Typero.
 ## 2026-12-22
 - Recorded pure TypeScript engine exports and 7 deterministic Vitest verification specs. (2026-12-22 09:15:00 +0530)
 - Bridged Vite TS engine cleanly into legacy race-vs.js runtime via pageRuntime. (2026-12-22 11:00:00 +0530)
+- Exposed oldest-to-newest cloud race WPM slice from AuthContext onto TyperoCloudRaceWpms. (2026-12-22 12:45:00 +0530)
