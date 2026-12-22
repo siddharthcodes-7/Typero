@@ -49,3 +49,6 @@ Chronological development and verification notes for Typero.
 - Planned single requestAnimationFrame loop with 0.1s dt clamp and 5 chars = 1 word pacing. (2026-12-21 14:20:00 +0530)
 - Defined 0.25s-0.55s reaction lag, +-10% cadence waves, and 140ms-280ms mistype stalls. (2026-12-21 15:50:00 +0530)
 - Targeted ~30 second race duration across all speed zones in Words and Code modes. (2026-12-21 17:00:00 +0530)
+
+## 2026-12-22
+- Recorded pure TypeScript engine exports and 7 deterministic Vitest verification specs. (2026-12-22 09:15:00 +0530)
