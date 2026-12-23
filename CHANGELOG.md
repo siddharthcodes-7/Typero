@@ -64,3 +64,4 @@ Chronological development and verification notes for Typero.
 - Isolated .typero-modal dimensions from [data-glass-ready] visual overrides. (2026-12-23 12:45:00 +0530)
 - Checked WebGL canvas teardown on route changes between Learn and Type. (2026-12-23 14:20:00 +0530)
 - Audited zero-latency click/error sound scheduling when sound packs are toggled. (2026-12-23 15:50:00 +0530)
+- Confirmed non-blocking large English 25k/450k dictionary tokenization off main thread. (2026-12-23 17:00:00 +0530)
