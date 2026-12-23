@@ -57,3 +57,6 @@ Chronological development and verification notes for Typero.
 - Expanded track grid to Player + 4 Nitro Bots with Zone badge above #race-track. (2026-12-22 14:20:00 +0530)
 - Removed transform transitions on .lane-motion/.lane-car for jitter-free rAF rendering. (2026-12-22 15:50:00 +0530)
 - Ordered completed racers strictly by finishTimeMs ascending before progress fallback. (2026-12-22 17:00:00 +0530)
+
+## 2026-12-23
+- Verified z-index 40/50 backdrop-to-dialog layering above sticky z-20 navigation chrome. (2026-12-23 09:15:00 +0530)
