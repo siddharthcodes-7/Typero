@@ -62,3 +62,4 @@ Chronological development and verification notes for Typero.
 - Verified z-index 40/50 backdrop-to-dialog layering above sticky z-20 navigation chrome. (2026-12-23 09:15:00 +0530)
 - Ensured -webkit-backdrop-filter precedes backdrop-filter in compiled CSS output. (2026-12-23 11:00:00 +0530)
 - Isolated .typero-modal dimensions from [data-glass-ready] visual overrides. (2026-12-23 12:45:00 +0530)
+- Checked WebGL canvas teardown on route changes between Learn and Type. (2026-12-23 14:20:00 +0530)
