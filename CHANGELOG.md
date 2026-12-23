@@ -60,3 +60,4 @@ Chronological development and verification notes for Typero.
 
 ## 2026-12-23
 - Verified z-index 40/50 backdrop-to-dialog layering above sticky z-20 navigation chrome. (2026-12-23 09:15:00 +0530)
+- Ensured -webkit-backdrop-filter precedes backdrop-filter in compiled CSS output. (2026-12-23 11:00:00 +0530)
