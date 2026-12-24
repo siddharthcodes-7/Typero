@@ -68,3 +68,4 @@ Chronological development and verification notes for Typero.
 
 ## 2026-12-24
 - Verified QA synthetic human typing delays stay safely above bot dwell thresholds. (2026-12-24 09:15:00 +0530)
+- Confirmed dual-tab private room codes sync passage length, Lethal flag, and rankings. (2026-12-24 11:00:00 +0530)
