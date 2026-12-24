@@ -70,3 +70,4 @@ Chronological development and verification notes for Typero.
 - Verified QA synthetic human typing delays stay safely above bot dwell thresholds. (2026-12-24 09:15:00 +0530)
 - Confirmed dual-tab private room codes sync passage length, Lethal flag, and rankings. (2026-12-24 11:00:00 +0530)
 - Checked dark ink and non-glow error styling against warm stone surfaces in Aveno. (2026-12-24 12:45:00 +0530)
+- Verified 375x812 welcome and mobile workspace scrollWidth parity. (2026-12-24 14:20:00 +0530)
