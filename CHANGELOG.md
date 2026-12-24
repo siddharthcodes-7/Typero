@@ -65,3 +65,6 @@ Chronological development and verification notes for Typero.
 - Checked WebGL canvas teardown on route changes between Learn and Type. (2026-12-23 14:20:00 +0530)
 - Audited zero-latency click/error sound scheduling when sound packs are toggled. (2026-12-23 15:50:00 +0530)
 - Confirmed non-blocking large English 25k/450k dictionary tokenization off main thread. (2026-12-23 17:00:00 +0530)
+
+## 2026-12-24
+- Verified QA synthetic human typing delays stay safely above bot dwell thresholds. (2026-12-24 09:15:00 +0530)
