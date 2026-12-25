@@ -76,3 +76,4 @@ Chronological development and verification notes for Typero.
 
 ## 2026-12-25
 - Verified X-Content-Type-Options, X-Frame-Options, and Referrer-Policy response headers. (2026-12-25 09:15:00 +0530)
+- Ensured files/*.html shares identical SVG/PNG/ICO assets with public/t-logo/. (2026-12-25 11:00:00 +0530)
