@@ -73,3 +73,6 @@ Chronological development and verification notes for Typero.
 - Verified 375x812 welcome and mobile workspace scrollWidth parity. (2026-12-24 14:20:00 +0530)
 - Audited ignore rules for .tmp/, dist/, node_modules/, and secret .env* files. (2026-12-24 15:50:00 +0530)
 - Confirmed zero unintended edits inside src/components/liquid-glass/ components. (2026-12-24 17:00:00 +0530)
+
+## 2026-12-25
+- Verified X-Content-Type-Options, X-Frame-Options, and Referrer-Policy response headers. (2026-12-25 09:15:00 +0530)
