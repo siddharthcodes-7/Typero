@@ -79,3 +79,4 @@ Chronological development and verification notes for Typero.
 - Ensured files/*.html shares identical SVG/PNG/ICO assets with public/t-logo/. (2026-12-25 11:00:00 +0530)
 - Checked 401/403/422 JSON contracts for unauthenticated, banned, and bot-flagged runs. (2026-12-25 12:45:00 +0530)
 - Checked bottom-end toast placement for save confirmation and anti-cheat alerts. (2026-12-25 14:20:00 +0530)
+- Verified default supercar color fallback (#facc15) when localStorage Garage is empty. (2026-12-25 15:50:00 +0530)
